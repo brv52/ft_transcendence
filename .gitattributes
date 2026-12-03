@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.sh text eol=lf
+flaghub text eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.pcap binary
+*.pcapng binary
+*.zip binary
