@@ -1,0 +1,225 @@
+#!/usr/bin/env bash
+# FlagHub smart launcher. Requires: bash, docker (>=24), docker compose v2.
+# Usage: ./flaghub [command]   (run "./flaghub help" for the list)
+set -Eeuo pipefail
+
+FLAGHUB_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")" && pwd)"
+ENV_FILE="${ENV_FILE:-$FLAGHUB_ROOT/.env}"
+ENV_EXAMPLE="${ENV_EXAMPLE:-$FLAGHUB_ROOT/.env.example}"
+
+if [[ -t 1 ]]; then
+  C_RESET=$'\e[0m'; C_G=$'\e[32m'; C_Y=$'\e[33m'; C_R=$'\e[31m'; C_B=$'\e[1m'
+else
+  C_RESET=''; C_G=''; C_Y=''; C_R=''; C_B=''
+fi
+log()  { printf '%s▸%s %s\n' "$C_G" "$C_RESET" "$*"; }
+warn() { printf '%s!%s %s\n' "$C_Y" "$C_RESET" "$*" >&2; }
+die()  { printf '%s✗ %s%s\n' "$C_R" "$*" "$C_RESET" >&2; exit 1; }
+
+export DOCKER_BUILDKIT=1 COMPOSE_DOCKER_CLI_BUILD=1
+
+# ---------------------------------------------------------------------------
+# .env helpers
+# ---------------------------------------------------------------------------
+
+gen_secret() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "${1:-32}" || true; }
+
+# Prints the value of KEY from .env: last occurrence wins, inline " # comments" and
+# surrounding quotes are stripped. Prints nothing if the key is absent.
+env_get() {
+  local key="$1" line val
+  [[ -f "$ENV_FILE" ]] || return 0
+  line="$(grep -E "^${key}=" "$ENV_FILE" 2>/dev/null | tail -n1)" || return 0
+  val="${line#*=}"
+  if [[ "$val" =~ ^\"([^\"]*)\" ]] || [[ "$val" =~ ^\'([^\']*)\' ]]; then
+    val="${BASH_REMATCH[1]}"
+  else
+    val="$(printf '%s' "$val" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//')"
+  fi
+  printf '%s' "$val"
+}
+
+# Sets KEY=VALUE in .env in place (portable across GNU/BSD), appending if missing.
+env_set() {
+  local key="$1" val="$2" tmp
+  tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
+  if grep -qE "^${key}=" "$ENV_FILE"; then
+    KEY="$key" VAL="$val" awk 'BEGIN{k=ENVIRON["KEY"]; v=ENVIRON["VAL"]}
+      index($0, k"=")==1 {print k"="v; next} {print}' "$ENV_FILE" >"$tmp"
+  else
+    cat "$ENV_FILE" >"$tmp"
+    [[ -s "$tmp" && "$(tail -c1 "$tmp")" != "" ]] && echo >>"$tmp"
+    printf '%s=%s\n' "$key" "$val" >>"$tmp"
+  fi
+  chmod 600 "$tmp"
+  mv "$tmp" "$ENV_FILE"
+}
+
+# ---------------------------------------------------------------------------
+# Environment detection
+# ---------------------------------------------------------------------------
+
+detect_sock() {
+  local host
+  host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+  if [[ "$host" == unix://* ]]; then echo "${host#unix://}"
+  elif [[ -n "${XDG_RUNTIME_DIR:-}" && -S "$XDG_RUNTIME_DIR/docker.sock" ]]; then echo "$XDG_RUNTIME_DIR/docker.sock"
+  else echo /var/run/docker.sock; fi
+}
+
+detect_host() {
+  local ip=""
+  ip="$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}')" || true
+  [[ -z "$ip" ]] && ip="$(ipconfig getifaddr en0 2>/dev/null || true)"   # macOS
+  echo "${ip:-localhost}"
+}
+
+# Validates a port range "A-B" inside 1024..65535 with A<=B.
+valid_port_range() {
+  [[ "$1" =~ ^([0-9]+)-([0-9]+)$ ]] || return 1
+  local a="${BASH_REMATCH[1]}" b="${BASH_REMATCH[2]}"
+  (( a >= 1024 && b <= 65535 && a <= b ))
+}
+
+port_in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+compose() {
+  local files=(-f "$FLAGHUB_ROOT/docker-compose.yml")
+  [[ "${FLAGHUB_DEV:-0}" == 1 ]] && files+=(-f "$FLAGHUB_ROOT/docker-compose.dev.yml")
+  docker compose --project-directory "$FLAGHUB_ROOT" --env-file "$ENV_FILE" "${files[@]}" "$@"
+}
+
+doctor() {
+  command -v docker >/dev/null || die "Docker is not installed."
+  docker info >/dev/null 2>&1 || die "Docker daemon not reachable (is it running? rootless: systemctl --user start docker)."
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 plugin is required."
+  local v
+  v="$(docker version --format '{{.Server.Version}}' 2>/dev/null | cut -d. -f1)"
+  [[ "$v" =~ ^[0-9]+$ ]] && (( v < 24 )) && warn "Docker $v detected; >=24 recommended."
+  local p
+  for p in "$(env_get HTTPS_PORT)" "$(env_get HTTP_PORT)"; do
+    [[ -z "$p" ]] && continue
+    if port_in_use "$p"; then
+      compose ps --format '{{.Publishers}}' 2>/dev/null | grep -q ":$p->" \
+        || die "Port $p is already in use. Change it in .env."
+    fi
+  done
+  local range; range="$(env_get INSTANCE_PORT_RANGE)"
+  [[ -z "$range" ]] || valid_port_range "$range" || die "INSTANCE_PORT_RANGE '$range' is invalid (expected e.g. 40000-40199)."
+  local free
+  free="$(df -Pk "$FLAGHUB_ROOT" | awk 'NR==2{print int($4/1024/1024)}')"
+  (( free >= 5 )) || warn "Less than 5 GB free disk space."
+  [[ -f /sys/fs/cgroup/cgroup.controllers ]] || warn "cgroup v2 not detected: instance CPU/memory limits may be ignored."
+  log "Doctor: OK"
+}
+
+ensure_env() {
+  if [[ ! -f "$ENV_FILE" ]]; then
+    [[ -f "$ENV_EXAMPLE" ]] || die "Missing $ENV_EXAMPLE"
+    cp "$ENV_EXAMPLE" "$ENV_FILE"
+    log "Created .env from .env.example"
+  fi
+  local key
+  while grep -q '__GENERATE__' "$ENV_FILE"; do
+    key="$(grep -m1 '__GENERATE__' "$ENV_FILE" | cut -d= -f1)"
+    env_set "$key" "$(gen_secret 24)"
+  done
+  local host sock
+  host="$(env_get PUBLIC_HOST)"
+  [[ "$host" == auto || -z "$host" ]] && host="$(detect_host)"
+  env_set PUBLIC_HOST_RESOLVED "$host"
+  sock="$(env_get DOCKER_SOCK)"
+  [[ "$sock" == auto || -z "$sock" ]] && sock="$(detect_sock)"
+  env_set DOCKER_SOCK_RESOLVED "$sock"
+  chmod 600 "$ENV_FILE"
+}
+
+build_challenges() {
+  log "Building challenge images (parallel)…"
+  local pids=() d slug fail=0
+  for d in "$FLAGHUB_ROOT"/challenges/*/; do
+    [[ -f "$d/Dockerfile" ]] || continue
+    slug="$(basename "$d")"
+    docker build -q -t "flaghub/chal-$slug:latest" "$d" >/dev/null &
+    pids+=($!)
+  done
+  for p in "${pids[@]}"; do wait "$p" || fail=1; done
+  (( fail == 0 )) || die "A challenge image failed to build (run: docker build challenges/<slug>)."
+}
+
+kill_instances() {
+  local ids
+  ids="$(docker ps -aq --filter label=flaghub.instance=true)"
+  if [[ -n "$ids" ]]; then
+    # shellcheck disable=SC2086
+    docker rm -f $ids >/dev/null && log "Removed challenge instances."
+  fi
+  docker network ls -q --filter label=flaghub.instance=true | xargs -r docker network rm >/dev/null 2>&1 || true
+}
+
+creds() {
+  echo "  admin: $(env_get ADMIN_EMAIL) / $(env_get ADMIN_PASSWORD)"
+  echo "  CA cert (import into Chrome to remove the warning):"
+  echo "    docker compose cp waf:/certs/ca.crt ./flaghub-ca.crt"
+}
+
+up() {
+  doctor; ensure_env; build_challenges
+  log "Building & starting stack…"
+  compose up -d --build --wait --remove-orphans
+  printf '\n%sFlagHub is up:%s https://%s:%s\n' "$C_B" "$C_RESET" "$(env_get PUBLIC_HOST_RESOLVED)" "$(env_get HTTPS_PORT)"
+  creds
+}
+
+usage() {
+  cat <<EOF
+FlagHub launcher
+
+  ./flaghub [up]        doctor → .env → challenge images → start the stack (default)
+  ./flaghub down        stop the stack (data kept) and remove challenge instances
+  ./flaghub restart     down + up
+  ./flaghub logs [svc]  follow logs
+  ./flaghub status      containers, health and running instances
+  ./flaghub dev         development stack with hot reload
+  ./flaghub test        lint, typecheck and tests inside a container
+  ./flaghub challenges  rebuild challenge images only
+  ./flaghub doctor      check docker, compose, ports, disk, cgroup v2
+  ./flaghub creds       print admin credentials and how to trust the CA
+  ./flaghub reset       DESTRUCTIVE: delete all data (asks for confirmation)
+  ./flaghub help        this message
+EOF
+}
+
+main() {
+  cd "$FLAGHUB_ROOT"
+  local cmd="${1:-up}"
+  [[ $# -gt 0 ]] && shift
+  case "$cmd" in
+    up)         up ;;
+    dev)        export FLAGHUB_DEV=1; doctor; ensure_env; build_challenges; compose up --build ;;
+    down)       kill_instances; compose down ;;
+    restart)    kill_instances; compose down; up ;;
+    logs)       compose logs -f --tail=200 "$@" ;;
+    status)     compose ps; docker ps --filter label=flaghub.instance=true ;;
+    challenges) build_challenges ;;
+    test)       docker build --target test -f infra/test/Dockerfile . ;;
+    doctor)     ensure_env; doctor ;;
+    creds)      creds ;;
+    reset)
+      local answer
+      read -rp "This deletes ALL data (DB, Vault, uploads). Type 'yes': " answer
+      [[ "$answer" == yes ]] || die "Aborted."
+      kill_instances; compose down -v --remove-orphans; log "Reset done." ;;
+    help|-h|--help) usage ;;
+    *) usage >&2; die "Unknown command: $cmd" ;;
+  esac
+}
+
+# Allow sourcing for tests without running main.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

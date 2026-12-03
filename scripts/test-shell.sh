@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# Runs shell-script tests (bats) and shellcheck when available.
+# Runs shellcheck (when installed) and the bats suites in tests/shell.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
+mapfile -t files < <(find . \( -path '*/node_modules' -o -path ./.husky/_ -o -path ./.git \) -prune -o \
+  -type f \( -name '*.sh' -o -name flaghub \) -print | sort)
 if command -v shellcheck >/dev/null; then
-  mapfile -t files < <(git ls-files '*.sh' 'flaghub' 2>/dev/null; ls scripts/*.sh 2>/dev/null)
-  ((${#files[@]})) && shellcheck -x "${files[@]}"
+  shellcheck -x "${files[@]}"
+  echo "shellcheck: ${#files[@]} files OK"
+elif docker info >/dev/null 2>&1; then
+  docker run --rm -v "$PWD":/mnt -w /mnt koalaman/shellcheck:v0.10.0 -x "${files[@]}"
+  echo "shellcheck (docker): ${#files[@]} files OK"
 else
-  echo "shellcheck not installed; skipping lint" >&2
+  echo "shellcheck not available; skipping lint" >&2
 fi
-exec pnpm exec bats --print-output-on-failure tests/shell
+exec pnpm exec bats --print-output-on-failure "${@:-tests/shell}"

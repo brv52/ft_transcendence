@@ -51,7 +51,7 @@ cmd_apply() {
     esac
   done
   [[ -n "$map" ]] || die "usage: contributors.sh apply <map> [--authors] [<rev-range>]"
-  git diff --quiet && git diff --cached --quiet || die "working tree is dirty; commit or stash first"
+  if ! git diff --quiet || ! git diff --cached --quiet; then die "working tree is dirty; commit or stash first"; fi
 
   local entries sed_expr="" env_cases="" role login email
   entries="$(parse_map "$map")"
