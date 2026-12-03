@@ -1,0 +1,55 @@
+# ---- Local-only planning docs ----
+FLAGHUB_SPEC.md
+
+# ---- Secrets / environment ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+!infra/**/test-fixtures/*.crt
+flaghub-ca.crt
+
+# ---- Dependencies ----
+node_modules/
+.pnpm-store/
+
+# ---- Build output ----
+dist/
+build/
+*.tsbuildinfo
+.vite/
+apps/web/dist/
+
+# ---- Test / coverage ----
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.vitest/
+*.lcov
+
+# ---- Runtime data ----
+infra/certs/out/
+uploads/
+*.log
+logs/
+pids/
+*.pid
+
+# ---- OS / editors ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*~
+
+# ---- Tool caches ----
+.eslintcache
+.turbo/
+.cache/
+scripts/contributors.map
