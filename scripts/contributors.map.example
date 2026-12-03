@@ -1,0 +1,6 @@
+# Role placeholder → 42 login [<email>]. Copy to contributors.map (git-ignored) and fill in.
+ROLE_TL=login1 <login1@student.42.fr>
+ROLE_PM=login2 <login2@student.42.fr>
+ROLE_PO=login3 <login3@student.42.fr>
+ROLE_FE=login4 <login4@student.42.fr>
+ROLE_SEC=login5 <login5@student.42.fr>
