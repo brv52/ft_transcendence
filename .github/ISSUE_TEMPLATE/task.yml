@@ -1,0 +1,16 @@
+name: Task
+description: A unit of planned work (maps to a spec task, e.g. P3.4)
+labels: [task]
+body:
+  - type: input
+    id: spec
+    attributes: { label: Spec task ID, placeholder: P3.4 }
+    validations: { required: true }
+  - type: textarea
+    id: scope
+    attributes: { label: Scope }
+    validations: { required: true }
+  - type: textarea
+    id: acceptance
+    attributes: { label: Acceptance criteria }
+    validations: { required: true }
