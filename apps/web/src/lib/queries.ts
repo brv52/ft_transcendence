@@ -115,13 +115,15 @@ export const useChallengeSolves = (id: string, enabled: boolean) =>
     enabled,
   });
 
-/** The team's instance for a challenge; `null` when there is none (the API answers 404). */
+/** The team's instance for a challenge; `null` when there is none (the API answers 204). */
 export const useInstance = (challengeId: string, enabled = true) =>
   useQuery({
     queryKey: qk.instance(challengeId),
     queryFn: async () => {
       try {
-        return await api.get<InstanceView>(`/challenges/${challengeId}/instance`);
+        return (
+          (await api.get<InstanceView | undefined>(`/challenges/${challengeId}/instance`)) ?? null
+        );
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) return null;
         throw err;

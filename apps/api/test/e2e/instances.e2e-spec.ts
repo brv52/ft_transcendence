@@ -115,6 +115,9 @@ describe('Instances (e2e)', () => {
       );
 
       const view = (await get(alice, ch.id).expect(200)).body;
+      // Another team sees no instance for the same challenge.
+      const other = await teamActor(t, 'mallory');
+      await get(other, ch.id).expect(204);
       expect(view).toMatchObject({
         status: 'RUNNING',
         host: 'localhost',
@@ -258,7 +261,8 @@ describe('Instances (e2e)', () => {
       expect(r.error).toBe('NOT_READY');
       expect(r.stoppedAt).not.toBeNull();
       expect(await stateEntry(res.body.id)).toBeNull();
-      expect((await get(alice, ch.id).expect(404)).body.code).toBe('NOT_FOUND');
+      // No visible instance is a normal state: 204, empty body.
+      expect((await get(alice, ch.id).expect(204)).text).toBe('');
       expect(events.at(-1)).toMatchObject({ status: 'FAILED', error: 'NOT_READY' });
 
       orch.mode = 'ok';

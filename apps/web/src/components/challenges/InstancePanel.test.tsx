@@ -38,7 +38,7 @@ describe('Instance panel', () => {
         method: 'GET',
         reply: () =>
           state === 'none'
-            ? [404, apiError(404, 'No active instance')]
+            ? [204, null]
             : [
                 200,
                 instance({

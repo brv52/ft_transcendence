@@ -109,6 +109,7 @@ export class InstancesService {
     return rows.map((r) => this.view(r));
   }
 
+  /** The team's visible instance, or null (a normal state: answered with 204, not 404). */
   async getForChallenge(challengeId: string, user: AuthUser) {
     const teamId = await this.teamOf(user);
     const i = await this.prisma.instance.findFirst({
@@ -116,8 +117,7 @@ export class InstancesService {
       include: this.include,
       orderBy: { createdAt: 'desc' },
     });
-    if (!i) throw AppException.notFound('No active instance');
-    return this.view(i);
+    return i ? this.view(i) : null;
   }
 
   // ---- Start ----------------------------------------------------------------------------------

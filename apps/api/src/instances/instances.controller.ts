@@ -1,3 +1,4 @@
+import type { Response } from 'express';
 import {
   Controller,
   Delete,
@@ -7,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Res,
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -41,8 +43,15 @@ export class InstancesController {
   }
 
   @Get('challenges/:id/instance')
-  get(@Param('id', uuid) id: string, @CurrentUser() user: AuthUser) {
-    return this.instances.getForChallenge(id, user);
+  async get(
+    @Param('id', uuid) id: string,
+    @CurrentUser() user: AuthUser,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const view = await this.instances.getForChallenge(id, user);
+    // No instance is not an error (a 404 would be logged by the browser on every challenge view).
+    if (!view) res.status(HttpStatus.NO_CONTENT);
+    return view ?? undefined;
   }
 
   @Post('challenges/:id/instance/extend')
