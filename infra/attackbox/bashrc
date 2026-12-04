@@ -1,0 +1,15 @@
+# FlagHub attackbox
+[ -z "$PS1" ] && return
+export PS1='\[\e[32m\]hacker@attackbox\[\e[0m\]:\[\e[34m\]\w\[\e[0m\]\$ '
+alias ll='ls -lah'
+if [ -z "$FLAGHUB_BANNER_SHOWN" ]; then
+  export FLAGHUB_BANNER_SHOWN=1
+  cat <<'BANNER'
+FlagHub attackbox — your team's box. No internet; it reaches your running challenge instances.
+  ip -br addr          your addresses (one per reachable network)
+  nmap -sV <host>      scan a target (lab hosts answer to their names, e.g. `web`)
+  nc -lvnp 4444        catch a reverse shell (targets connect to your lab-network IP)
+  sudo <cmd>           you are root inside this box
+Tools: nmap nc socat curl ssh sshpass python3 (requests) mysql psql redis-cli sqlite3 jq
+BANNER
+fi
