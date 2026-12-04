@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AdminModule } from './admin/admin.module';
+import { AttackboxModule } from './attackbox/attackbox.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CategoriesModule } from './categories/categories.module';
@@ -12,7 +13,9 @@ import { RealtimeCoreModule } from './realtime/realtime-core.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { AchievementsModule } from './achievements/achievements.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
+import { MetaModule } from './meta/meta.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { OrchestratorModule } from './orchestrator/orchestrator.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { GlobalRateLimitModule, RateLimitModule } from './rate-limit/rate-limit.module';
 import { RedisModule } from './redis/redis.module';
@@ -27,6 +30,8 @@ import { UsersModule } from './users/users.module';
     SecretsModule,
     PrismaModule,
     RedisModule,
+    OrchestratorModule,
+    MetaModule,
     AuditModule,
     NotificationsModule,
     AchievementsModule,
@@ -44,6 +49,7 @@ import { UsersModule } from './users/users.module';
     ChallengesModule,
     FilesModule,
     InstancesModule,
+    AttackboxModule,
     RealtimeCoreModule,
     RealtimeModule,
   ],

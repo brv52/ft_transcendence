@@ -40,4 +40,6 @@ export const LIMITS = {
   },
   submit: { name: 'submit', limit: 10, windowSec: 60, by: 'team', param: 'id' },
   instanceStart: { name: 'instance-start', limit: 5, windowSec: 60, by: 'team' },
+  attackboxStart: { name: 'attackbox-start', limit: 5, windowSec: 60, by: 'team' },
+  terminalTicket: { name: 'terminal-ticket', limit: 10, windowSec: 60, by: 'user' },
 } as const satisfies Record<string, RateLimitRule>;
