@@ -1,4 +1,4 @@
-import { buildDatabaseUrl } from './database-url';
+import { buildDatabaseUrl, databaseUrlFor } from './database-url';
 
 describe('buildDatabaseUrl', () => {
   it('builds a postgres url with schema and connection limit', () => {
@@ -28,5 +28,23 @@ describe('buildDatabaseUrl', () => {
     expect(parsed.hostname).toBe('db');
     expect(parsed.pathname).toBe('/d%20b');
     expect(parsed.searchParams.get('connection_limit')).toBeNull();
+  });
+});
+
+describe('databaseUrlFor', () => {
+  it('combines config and the secret password', () => {
+    const url = databaseUrlFor(
+      {
+        DATABASE_HOST: 'postgres',
+        DATABASE_PORT: 5432,
+        DATABASE_USER: 'flaghub',
+        DATABASE_NAME: 'flaghub',
+      },
+      { dbPassword: 'p@ss/word' },
+      5,
+    );
+    expect(url).toBe(
+      'postgresql://flaghub:p%40ss%2Fword@postgres:5432/flaghub?schema=public&connection_limit=5',
+    );
   });
 });

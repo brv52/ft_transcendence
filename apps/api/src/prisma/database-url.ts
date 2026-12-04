@@ -19,3 +19,24 @@ export function buildDatabaseUrl(p: DbParams): string {
   if (p.connectionLimit) u.searchParams.set('connection_limit', String(p.connectionLimit));
   return u.toString();
 }
+
+/** The application's database URL from config + the Vault-provided password. */
+export function databaseUrlFor(
+  config: {
+    DATABASE_HOST: string;
+    DATABASE_PORT: number;
+    DATABASE_USER: string;
+    DATABASE_NAME: string;
+  },
+  secrets: { dbPassword: string },
+  connectionLimit?: number,
+): string {
+  return buildDatabaseUrl({
+    host: config.DATABASE_HOST,
+    port: config.DATABASE_PORT,
+    user: config.DATABASE_USER,
+    database: config.DATABASE_NAME,
+    password: secrets.dbPassword,
+    connectionLimit,
+  });
+}

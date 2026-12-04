@@ -13,6 +13,7 @@ const integration = [
   'src/docs/swagger.ts',
   'src/seed/seed.service.ts',
   'src/seed/seed.data.ts',
+  'src/prisma/migrations.ts',
 ];
 const common = [
   '!src/main.ts',

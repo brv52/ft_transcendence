@@ -10,7 +10,7 @@ import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/config.schema';
 import { HealthService } from '../health/health.service';
 import { APP_SECRETS, type AppSecrets } from '../secrets/secrets.types';
-import { buildDatabaseUrl } from './database-url';
+import { databaseUrlFor } from './database-url';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
@@ -22,14 +22,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     super({
       datasources: {
         db: {
-          url: buildDatabaseUrl({
-            host: config.DATABASE_HOST,
-            port: config.DATABASE_PORT,
-            user: config.DATABASE_USER,
-            database: config.DATABASE_NAME,
-            password: secrets.dbPassword,
-            connectionLimit: 20,
-          }),
+          url: databaseUrlFor(config, secrets, 20),
         },
       },
       errorFormat: 'minimal',
