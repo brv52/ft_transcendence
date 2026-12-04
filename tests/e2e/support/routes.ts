@@ -1,0 +1,38 @@
+/** Every SPA route, grouped by the role needed to see it (P9.3, P7.14). */
+export const ROUTES = {
+  guest: [
+    '/',
+    '/login',
+    '/register',
+    '/scoreboard',
+    '/leaderboard',
+    '/teams',
+    '/teams/null-pointers',
+    '/users/neo',
+    '/privacy',
+    '/terms',
+    '/no-such-page',
+  ],
+  player: [
+    '/challenges',
+    '/challenges/misc-sanity',
+    '/team',
+    '/notifications',
+    '/settings/profile',
+    '/settings/security',
+    '/settings/account',
+  ],
+  admin: [
+    '/author',
+    '/author/challenges/new',
+    '/admin',
+    '/admin/users',
+    '/admin/teams',
+    '/admin/challenges',
+    '/admin/instances',
+    '/admin/alerts',
+    '/admin/announcements',
+    '/admin/config',
+    '/admin/audit',
+  ],
+} as const;

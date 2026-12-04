@@ -21,6 +21,7 @@
     "prepare": "husky",
     "test:integration": "bats --print-output-on-failure tests/integration",
     "test:e2e": "pnpm -r --filter \"./packages/**\" build && pnpm --filter @flaghub/api test:e2e",
+    "test:browser": "pnpm --filter @flaghub/e2e test:browser",
     "test:orchestrator": "pnpm -r --filter \"./packages/**\" build && pnpm --filter @flaghub/orchestrator test:integration"
   },
   "devDependencies": {

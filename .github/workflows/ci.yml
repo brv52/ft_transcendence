@@ -198,3 +198,37 @@ jobs:
           done
       - name: Integration tests (certs, vault, data stores, WAF)
         run: pnpm test:integration
+
+  browser:
+    name: Browser e2e (full stack)
+    runs-on: ubuntu-latest
+    needs: [docker]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start the stack (the same entry point as evaluators use)
+        run: ./flaghub up
+      - name: Install Chromium
+        run: pnpm --filter @flaghub/e2e exec playwright install --with-deps chromium
+      - name: Journey, console-clean and responsive tests
+        run: pnpm test:browser
+      - name: WAF probes against the running stack
+        run: infra/scripts/waf-check.sh
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: tests/e2e/playwright-report
+          retention-days: 7
+      - name: Stop the stack
+        if: always()
+        run: ./flaghub down
