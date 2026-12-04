@@ -9,6 +9,7 @@ const vaultData: Record<string, Record<string, string>> = {
   'flaghub/jwt': { access_secret: K, refresh_secret: K, mfa_secret: K },
   'flaghub/flags': { hmac_key: K },
   'flaghub/bootstrap': { admin_email: 'a@b.c', admin_username: 'admin', admin_password: 'pw' },
+  'flaghub/terminal': { ticket_secret: K },
 };
 
 const clientWith = (data: Record<string, Record<string, string>>) => {
@@ -26,8 +27,20 @@ describe('loadSecretsFromVault', () => {
       jwtRefreshSecret: K,
       jwtMfaSecret: K,
       flagHmacKey: K,
+      terminalTicketSecret: K,
       bootstrap: { adminEmail: 'a@b.c', adminUsername: 'admin', adminPassword: 'pw' },
     });
+  });
+
+  it('requires a strong terminal ticket secret', async () => {
+    await expect(
+      loadSecretsFromVault(clientWith({ ...vaultData, 'flaghub/terminal': {} })),
+    ).rejects.toThrow('Missing secret flaghub/terminal.ticket_secret');
+    await expect(
+      loadSecretsFromVault(
+        clientWith({ ...vaultData, 'flaghub/terminal': { ticket_secret: 'x' } }),
+      ),
+    ).rejects.toThrow('at least 32');
   });
 
   it('fails when a field is missing', async () => {
@@ -70,4 +83,16 @@ describe('loadSecretsFromEnv', () => {
       expect(() => loadSecretsFromEnv({ ...env, [k]: undefined })).toThrow(k);
     },
   );
+
+  it('derives a separate terminal ticket secret when none is set, or validates the given one', () => {
+    const derived = loadSecretsFromEnv(env).terminalTicketSecret;
+    expect(derived).toMatch(/^[0-9a-f]{64}$/);
+    expect(derived).not.toBe(K);
+    expect(
+      loadSecretsFromEnv({ ...env, TERMINAL_TICKET_SECRET: 't'.repeat(40) }).terminalTicketSecret,
+    ).toBe('t'.repeat(40));
+    expect(() => loadSecretsFromEnv({ ...env, TERMINAL_TICKET_SECRET: 'short' })).toThrow(
+      'at least 32',
+    );
+  });
 });

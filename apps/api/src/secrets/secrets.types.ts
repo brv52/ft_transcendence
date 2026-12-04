@@ -5,6 +5,8 @@ export interface AppSecrets {
   jwtRefreshSecret: string;
   jwtMfaSecret: string;
   flagHmacKey: string;
+  /** Signs the 60 s terminal tickets the terminal gateway verifies (secret/flaghub/terminal). */
+  terminalTicketSecret: string;
   bootstrap: { adminEmail: string; adminUsername: string; adminPassword: string };
 }
 
