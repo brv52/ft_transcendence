@@ -8,6 +8,7 @@ import {
 } from '@flaghub/shared';
 import type { Prisma, Team } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
+import { AchievementsService } from '../achievements/achievements.service';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { fileUrl, wsUser } from '../auth/user.mapper';
@@ -50,6 +51,7 @@ export class TeamsService {
     private readonly notifications: NotificationsService,
     private readonly scoring: ScoringService,
     private readonly realtime: RealtimeService,
+    private readonly achievements: AchievementsService,
   ) {}
 
   private async maxTeamSize(db: Tx | PrismaService = this.prisma): Promise<number> {
@@ -170,6 +172,7 @@ export class TeamsService {
         return created;
       });
       await this.realtime.joinTeam(user.id, team.id);
+      await this.achievements.evaluate(user.id, { kind: 'team_join' });
       await this.audit.log({
         actorId: user.id,
         action: 'TEAM_CREATE',
@@ -280,6 +283,7 @@ export class TeamsService {
       'TEAM_JOIN',
       { teamId, userId: user.id, username: user.username },
     );
+    await this.achievements.evaluate(user.id, { kind: 'team_join' });
   }
 
   async join(user: AuthUser, inviteCode: string) {

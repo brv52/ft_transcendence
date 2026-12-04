@@ -29,6 +29,8 @@ const integration = [
   'src/redis/lock.ts',
   'src/realtime/realtime.gateway.ts',
   'src/realtime/presence.service.ts',
+  'src/achievements/achievements.service.ts',
+  'src/achievements/gamification.service.ts',
 ];
 const common = [
   '!src/main.ts',

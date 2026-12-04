@@ -10,6 +10,7 @@ import { FilesModule } from './files/files.module';
 import { InstancesModule } from './instances/instances.module';
 import { RealtimeCoreModule } from './realtime/realtime-core.module';
 import { RealtimeModule } from './realtime/realtime.module';
+import { AchievementsModule } from './achievements/achievements.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { GlobalRateLimitModule, RateLimitModule } from './rate-limit/rate-limit.module';
@@ -27,6 +28,7 @@ import { UsersModule } from './users/users.module';
     RedisModule,
     AuditModule,
     NotificationsModule,
+    AchievementsModule,
     // Guard order: global rate limit → authentication + roles → route rate limits.
     GlobalRateLimitModule,
     AuthModule,

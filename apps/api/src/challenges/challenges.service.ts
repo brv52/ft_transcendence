@@ -16,6 +16,7 @@ import type { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { fileUrl } from '../auth/user.mapper';
 import { FLAG_SHARE_ALERT_INCLUDE, toFlagShareAlertView } from '../admin/flag-share-alerts.service';
+import { AchievementsService } from '../achievements/achievements.service';
 import { AppException } from '../common/errors/app.exception';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/config.schema';
@@ -45,6 +46,7 @@ export class ChallengesService {
     private readonly memberships: TeamMembershipService,
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimeService,
+    private readonly achievements: AchievementsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -334,6 +336,7 @@ export class ChallengesService {
       if (result.firstBlood) {
         await this.notifications.notify(user.id, 'FIRST_BLOOD', { challengeId, title: ch.title });
       }
+      await this.achievements.evaluate(user.id, { kind: 'solve', challengeId });
     }
     return result;
   }

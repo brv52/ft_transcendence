@@ -26,3 +26,6 @@ export interface Paginated<T> {
 export const QueryBool = z
   .union([z.boolean(), z.enum(['1', '0', 'true', 'false'])])
   .transform((v) => v === true || v === '1' || v === 'true');
+
+/** Free-text search in list endpoints. */
+export const SearchTerm = z.string().trim().max(64).optional();

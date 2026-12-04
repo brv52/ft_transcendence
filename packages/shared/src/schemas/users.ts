@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ROLES } from '../constants/enums';
 import { Email, Password, Username } from './auth';
-import { PaginationQuery, QueryBool } from './common';
+import { PaginationQuery, QueryBool, SearchTerm } from './common';
 
 export const CountryCode = z
   .string()
@@ -40,8 +40,6 @@ export const AdminUserUpdateDto = z
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
 export type AdminUserUpdateDto = z.infer<typeof AdminUserUpdateDto>;
-
-const SearchTerm = z.string().trim().max(64).optional();
 
 /** GET /users */
 export const UserListQuery = PaginationQuery.extend({ q: SearchTerm });

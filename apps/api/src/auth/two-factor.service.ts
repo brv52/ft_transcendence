@@ -3,6 +3,7 @@ import { AUTH } from '@flaghub/shared';
 import type { User } from '@prisma/client';
 import type Redis from 'ioredis';
 import * as QRCode from 'qrcode';
+import { AchievementsService } from '../achievements/achievements.service';
 import { AuditService } from '../audit/audit.service';
 import { AppException } from '../common/errors/app.exception';
 import { APP_CONFIG } from '../config/config.module';
@@ -44,6 +45,7 @@ export class TwoFactorService {
     @Inject(SECRET_CIPHER) private readonly cipher: SecretCipher,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly achievements: AchievementsService,
   ) {}
 
   private async user(userId: string): Promise<User> {
@@ -134,6 +136,7 @@ export class TwoFactorService {
       targetId: userId,
       ip: meta.ip,
     });
+    await this.achievements.evaluate(userId, { kind: 'twofa_enable' });
     return { recoveryCodes };
   }
 
