@@ -15,6 +15,7 @@ import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { AppException } from '../../src/common/errors/app.exception';
 import { HealthService } from '../../src/health/health.service';
+import { testEnv } from '../helpers/env';
 
 class EchoDto extends createZodDto(
   z.object({ name: z.string().min(3), age: z.number().int().optional() }),
@@ -43,7 +44,7 @@ describe('HTTP pipeline (no external services)', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
-    process.env.LOG_LEVEL = 'silent';
+    Object.assign(process.env, testEnv());
     const mod = await Test.createTestingModule({ imports: [AppModule, TestModule] }).compile();
     app = mod.createNestApplication({ logger: false });
     configureApp(app);
