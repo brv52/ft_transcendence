@@ -1,5 +1,5 @@
 import { loadSecretsFromEnv, loadSecretsFromVault } from './secrets.loader';
-import { VaultClient } from './vault.client';
+import { VaultClient } from '@flaghub/vault';
 
 const K = 'k'.repeat(64);
 

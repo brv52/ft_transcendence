@@ -1,6 +1,5 @@
 import type { AppSecrets } from './secrets.types';
-import type { VaultClient } from './vault.client';
-import { VaultError } from './vault.client';
+import { type VaultClient, VaultError } from '@flaghub/vault';
 
 const MIN_KEY_LENGTH = 32;
 

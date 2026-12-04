@@ -1,7 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import type { SecretCipher } from './secrets.types';
-import type { VaultSession } from './vault.session';
-import type { VaultClient } from './vault.client';
+import type { VaultClient, VaultSession } from '@flaghub/vault';
 
 /** Vault Transit (production): ciphertext "vault:v1:…"; the key never leaves Vault. */
 export class TransitCipher implements SecretCipher {

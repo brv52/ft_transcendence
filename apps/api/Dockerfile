@@ -13,6 +13,7 @@ RUN corepack install
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/shared/package.json packages/shared/
+COPY packages/vault/package.json packages/vault/
 COPY apps/api/package.json apps/api/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && \
@@ -20,9 +21,10 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 
 FROM deps AS build
 COPY tsconfig.base.json ./
-COPY packages/shared packages/shared
+COPY packages packages
 COPY apps/api apps/api
-RUN pnpm --filter @flaghub/shared build && pnpm --filter @flaghub/api build
+# Builds every workspace package the API depends on, then the API.
+RUN pnpm --filter "@flaghub/api^..." build && pnpm --filter @flaghub/api build
 # Self-contained production tree: prod deps only, workspace deps copied in, Prisma client generated
 # for this platform.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
@@ -46,9 +48,9 @@ CMD ["sh", "-c", "node dist/seed.js && exec node dist/main.js"]
 
 FROM deps AS dev
 COPY tsconfig.base.json ./
-COPY packages/shared packages/shared
+COPY packages packages
 COPY apps/api apps/api
-RUN pnpm --filter @flaghub/shared build && pnpm --filter @flaghub/api exec prisma generate
+RUN pnpm --filter "@flaghub/api^..." build && pnpm --filter @flaghub/api exec prisma generate
 ENV NODE_ENV=development
 EXPOSE 3000
 WORKDIR /repo/apps/api

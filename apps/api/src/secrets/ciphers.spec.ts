@@ -1,6 +1,5 @@
 import { LocalCipher, TransitCipher } from './ciphers';
-import { VaultClient } from './vault.client';
-import { VaultSession } from './vault.session';
+import { VaultClient, VaultSession } from '@flaghub/vault';
 
 describe('LocalCipher', () => {
   const c = new LocalCipher('m'.repeat(64));

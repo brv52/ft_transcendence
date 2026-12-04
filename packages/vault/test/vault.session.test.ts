@@ -1,5 +1,6 @@
-import { VaultClient, VaultError, type LoginResult } from './vault.client';
-import { VaultSession } from './vault.session';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VaultClient, VaultError, type LoginResult } from '../src/vault.client';
+import { VaultSession } from '../src/vault.session';
 
 const login = (lease = 3600, renewable = true): LoginResult => ({
   token: 't',
@@ -9,9 +10,9 @@ const login = (lease = 3600, renewable = true): LoginResult => ({
 
 function setup(files: Record<string, string> = { '/r': 'role\n', '/s': ' secret ' }) {
   const client = new VaultClient(async () => ({ status: 200, body: {} }));
-  const approleLogin = jest.spyOn(client, 'approleLogin').mockResolvedValue(login());
-  const renewSelf = jest.spyOn(client, 'renewSelf').mockResolvedValue(login());
-  const logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
+  const approleLogin = vi.spyOn(client, 'approleLogin').mockResolvedValue(login());
+  const renewSelf = vi.spyOn(client, 'renewSelf').mockResolvedValue(login());
+  const logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const session = new VaultSession(client, {
     roleIdFile: '/r',
     secretIdFile: '/s',
@@ -25,8 +26,8 @@ function setup(files: Record<string, string> = { '/r': 'role\n', '/s': ' secret 
 }
 
 describe('VaultSession', () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
 
   it('logs in with trimmed credentials from files', async () => {
     const { session, approleLogin } = setup();
@@ -48,9 +49,9 @@ describe('VaultSession', () => {
     expect(session.nextDelayMs(login(3))).toBe(5000);
     await session.start();
     expect(renewSelf).not.toHaveBeenCalled();
-    await jest.advanceTimersByTimeAsync(2400_000);
+    await vi.advanceTimersByTimeAsync(2400_000);
     expect(renewSelf).toHaveBeenCalledTimes(1);
-    await jest.advanceTimersByTimeAsync(2400_000);
+    await vi.advanceTimersByTimeAsync(2400_000);
     expect(renewSelf).toHaveBeenCalledTimes(2);
     session.stop();
   });
@@ -80,7 +81,7 @@ describe('VaultSession', () => {
     approleLogin.mockRejectedValueOnce(new Error('vault down'));
     await session.refresh(false);
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('vault down'));
-    await jest.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(approleLogin).toHaveBeenCalledTimes(2);
     session.stop();
   });
@@ -89,7 +90,7 @@ describe('VaultSession', () => {
     const { session, approleLogin, renewSelf } = setup();
     approleLogin.mockResolvedValue(login(0));
     await session.start();
-    await jest.advanceTimersByTimeAsync(10_000_000);
+    await vi.advanceTimersByTimeAsync(10_000_000);
     expect(renewSelf).not.toHaveBeenCalled();
     session.stop();
     await session.refresh(true);
@@ -98,7 +99,7 @@ describe('VaultSession', () => {
 
   it('withRetry re-authenticates once on 403 and rethrows other errors', async () => {
     const { session, approleLogin } = setup();
-    const fn = jest
+    const fn = vi
       .fn()
       .mockRejectedValueOnce(new VaultError('expired', 403))
       .mockResolvedValueOnce('ok');

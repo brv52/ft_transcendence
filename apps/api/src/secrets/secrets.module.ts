@@ -13,8 +13,7 @@ import { HealthService } from '../health/health.service';
 import { LocalCipher, TransitCipher } from './ciphers';
 import { loadSecretsFromEnv, loadSecretsFromVault } from './secrets.loader';
 import { APP_SECRETS, type AppSecrets, SECRET_CIPHER, VAULT_SESSION } from './secrets.types';
-import { httpsTransport, VaultClient } from './vault.client';
-import { VaultSession } from './vault.session';
+import { httpsTransport, VaultClient, VaultSession } from '@flaghub/vault';
 
 export const VAULT_CLIENT = Symbol('VAULT_CLIENT');
 

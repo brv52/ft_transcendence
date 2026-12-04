@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer as createHttpServer, type Server } from 'node:http';
@@ -5,7 +6,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { httpsTransport, VaultClient, VaultError, type VaultTransport } from './vault.client';
+import { httpsTransport, VaultClient, VaultError, type VaultTransport } from '../src/vault.client';
 
 const fake = (
   handler: (
