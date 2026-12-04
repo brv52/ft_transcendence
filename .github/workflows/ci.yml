@@ -117,7 +117,7 @@ jobs:
       - run: pnpm test:e2e
 
   orchestrator:
-    name: Orchestrator integration (Redis + Docker)
+    name: Orchestrator & terminal gateway integration (Redis + Docker)
     runs-on: ubuntu-latest
     services:
       redis:
@@ -133,7 +133,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Real Docker daemon of the runner: limits, egress blocking, reaper and crash reconciliation.
+      # Real Docker daemon of the runner: limits, egress and lab isolation, attackboxes, checks,
+      # reaper and crash reconciliation; then the gateway's Redis scripts.
       - run: pnpm test:orchestrator
 
   shell:
@@ -188,6 +189,8 @@ jobs:
           [ -f apps/web/package.json ] && build infra/waf/Dockerfile prod waf
           [ -f apps/api/Dockerfile ] && build apps/api/Dockerfile prod api
           [ -f apps/orchestrator/Dockerfile ] && build apps/orchestrator/Dockerfile prod orchestrator
+          build apps/terminal-gateway/Dockerfile prod terminal-gateway
+          build infra/attackbox/Dockerfile - attackbox infra/attackbox
           true
       - name: Build challenge images
         run: |
