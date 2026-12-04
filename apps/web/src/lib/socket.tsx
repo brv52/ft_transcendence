@@ -37,6 +37,7 @@ export function invalidateFor(qc: QueryClient, event: keyof ServerToClientEvents
   const keys: Partial<Record<keyof ServerToClientEvents, string[][]>> = {
     'solve:new': [['challenges'], ['scoreboard']],
     'team:solve': [['challenges'], ['team']],
+    'scoreboard:update': [['scoreboard']],
     'instance:status': [['instances']],
     'team:member': [['team'], ['me']],
     'notification:new': [['notifications']],
@@ -52,6 +53,7 @@ export function invalidateFor(qc: QueryClient, event: keyof ServerToClientEvents
 const INVALIDATING: (keyof ServerToClientEvents)[] = [
   'solve:new',
   'team:solve',
+  'scoreboard:update',
   'instance:status',
   'team:member',
   'notification:new',

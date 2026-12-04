@@ -5,6 +5,12 @@ import {
   FIRST_BLOOD_XP,
   levelForXp,
   solveXp,
+  type ChallengeCard,
+  type ChallengeCardGuest,
+  type ChallengeDetail,
+  type ChallengeSolveRow,
+  type HintUnlockResult,
+  type SubmitResult,
 } from '@flaghub/shared';
 import type { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
@@ -22,12 +28,7 @@ import { ScoringService } from '../scoring/scoring.service';
 import { TeamMembershipService } from '../teams/team-membership.service';
 import { FlagService } from './flag.service';
 
-export interface SubmitResult {
-  correct: boolean;
-  alreadySolved: boolean;
-  points?: number;
-  firstBlood?: boolean;
-}
+export type { SubmitResult };
 
 const ACTIVE_INSTANCE = { in: ['STARTING', 'RUNNING'] } as Prisma.EnumInstanceStatusFilter;
 
@@ -54,7 +55,10 @@ export class ChallengesService {
   }
 
   /** Guests see titles only (§9); players see values, solves and their team's progress. */
-  async list(q: ChallengeListQuery, user?: AuthUser) {
+  async list(
+    q: ChallengeListQuery,
+    user?: AuthUser,
+  ): Promise<ChallengeCardGuest[] | ChallengeCard[]> {
     const rows = await this.prisma.challenge.findMany({
       where: {
         state: 'PUBLISHED',
@@ -109,7 +113,7 @@ export class ChallengesService {
       );
   }
 
-  async detail(id: string, user: AuthUser) {
+  async detail(id: string, user: AuthUser): Promise<ChallengeDetail> {
     const c = await this.prisma.challenge.findFirst({
       where: { id, state: 'PUBLISHED' },
       include: {
@@ -180,7 +184,7 @@ export class ChallengesService {
   }
 
   /** Solvers list; respects the scoreboard freeze for non-admins. */
-  async solves(id: string, user: AuthUser) {
+  async solves(id: string, user: AuthUser): Promise<ChallengeSolveRow[]> {
     await this.published(id);
     const cutoff = user.role === 'ADMIN' ? null : await this.ctf.publicCutoff();
     const rows = await this.prisma.solve.findMany({
@@ -196,7 +200,7 @@ export class ChallengesService {
     }));
   }
 
-  async unlockHint(hintId: string, user: AuthUser) {
+  async unlockHint(hintId: string, user: AuthUser): Promise<HintUnlockResult> {
     const hint = await this.prisma.hint.findUnique({
       where: { id: hintId },
       include: { challenge: true },

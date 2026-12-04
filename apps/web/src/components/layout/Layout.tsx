@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
+import { PageSpinner } from '@/components/ui/spinner';
 import { Footer } from './Footer';
 import { Navbar } from './Navbar';
 import { ReconnectBanner } from './ReconnectBanner';
@@ -15,7 +17,9 @@ export function Layout() {
       <Navbar />
       <ReconnectBanner />
       <main id="main" className="container flex-1 py-8">
-        <Outlet />
+        <Suspense fallback={<PageSpinner />}>
+          <Outlet />
+        </Suspense>
       </main>
       <Footer />
     </div>

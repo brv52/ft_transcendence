@@ -3,11 +3,20 @@ import { Layout } from '@/components/layout/Layout';
 import { HomePage } from '@/pages/HomePage';
 import { LoginPage } from '@/pages/LoginPage';
 import { LoginTwoFactorPage } from '@/pages/LoginTwoFactorPage';
-import { PrivacyPage } from '@/pages/legal/PrivacyPage';
-import { TermsPage } from '@/pages/legal/TermsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { RegisterPage } from '@/pages/RegisterPage';
-import { GuestOnly } from './guards';
+import { GuestOnly, RequireAuth } from './guards';
+import { lazyNamed } from './lazy';
+
+const ChallengesPage = lazyNamed(() => import('@/pages/ChallengesPage'), 'ChallengesPage');
+const ChallengeDialog = lazyNamed(
+  () => import('@/components/challenges/ChallengeDialog'),
+  'ChallengeDialog',
+);
+const ScoreboardPage = lazyNamed(() => import('@/pages/ScoreboardPage'), 'ScoreboardPage');
+const LeaderboardPage = lazyNamed(() => import('@/pages/LeaderboardPage'), 'LeaderboardPage');
+const PrivacyPage = lazyNamed(() => import('@/pages/legal/PrivacyPage'), 'PrivacyPage');
+const TermsPage = lazyNamed(() => import('@/pages/legal/TermsPage'), 'TermsPage');
 
 export const routes: RouteObject[] = [
   {
@@ -38,6 +47,17 @@ export const routes: RouteObject[] = [
           </GuestOnly>
         ),
       },
+      {
+        path: '/challenges',
+        element: (
+          <RequireAuth>
+            <ChallengesPage />
+          </RequireAuth>
+        ),
+        children: [{ path: ':slug', element: <ChallengeDialog /> }],
+      },
+      { path: '/scoreboard', element: <ScoreboardPage /> },
+      { path: '/leaderboard', element: <LeaderboardPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/terms', element: <TermsPage /> },
       { path: '*', element: <NotFoundPage /> },

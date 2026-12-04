@@ -1,6 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { levelProgress, type ProfileUpdateDto, type UserListQuery } from '@flaghub/shared';
+import {
+  type LeaderboardUser,
+  levelProgress,
+  type Paginated,
+  type ProfileUpdateDto,
+  type UserListQuery,
+} from '@flaghub/shared';
 import type { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { RequestMeta } from '../auth/auth.types';
@@ -28,7 +34,7 @@ export class UsersService {
   ) {}
 
   /** Public directory: banned accounts are hidden. */
-  async list(q: UserListQuery) {
+  async list(q: UserListQuery): Promise<Paginated<LeaderboardUser>> {
     const where: Prisma.UserWhereInput = {
       bannedAt: null,
       ...(q.q ? { username: { contains: q.q, mode: 'insensitive' } } : {}),

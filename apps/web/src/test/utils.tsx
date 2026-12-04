@@ -171,7 +171,10 @@ export class FakeSocket {
     this.handlers.get(event)?.delete(fn);
     return this;
   }
-  emit() {
+  /** Client → server emits, for assertions. */
+  emitted: { event: string; args: unknown[] }[] = [];
+  emit(event: string, ...args: unknown[]) {
+    this.emitted.push({ event, args });
     return this;
   }
   connect() {

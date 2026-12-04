@@ -1,8 +1,11 @@
 import { levelForXp, type MeUser } from '@flaghub/shared';
 import type { User } from '@prisma/client';
 
-export const fileUrl = (id: string | null | undefined): string | null =>
-  id ? `/api/v1/files/${id}` : null;
+export function fileUrl(id: string): string;
+export function fileUrl(id: string | null | undefined): string | null;
+export function fileUrl(id: string | null | undefined): string | null {
+  return id ? `/api/v1/files/${id}` : null;
+}
 
 /** Compact user reference for WebSocket payloads. */
 export const wsUser = (u: { id: string; username: string; avatarFileId: string | null }) => ({

@@ -6,6 +6,7 @@ import {
   instanceJobId,
   type StartJob,
   type StopJob,
+  type InstanceView,
 } from '@flaghub/shared';
 import type { Challenge, Instance, InstanceStatus, Prisma } from '@prisma/client';
 import type { Queue } from 'bullmq';
@@ -58,7 +59,7 @@ export class InstancesService {
 
   // ---- Views ----------------------------------------------------------------------------------
 
-  view(i: WithChallenge) {
+  view(i: WithChallenge): InstanceView {
     const running = i.status === 'RUNNING' && i.hostPort !== null;
     const host = this.config.PUBLIC_HOST;
     return {

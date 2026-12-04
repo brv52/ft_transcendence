@@ -55,3 +55,42 @@
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-bg;
   }
 }
+
+/* Rendered markdown (challenge descriptions): no typography plugin, just the basics. */
+@layer components {
+  .markdown h1,
+  .markdown h2,
+  .markdown h3 {
+    @apply mt-4 font-semibold;
+  }
+  .markdown h1 {
+    @apply text-lg;
+  }
+  .markdown a {
+    @apply text-primary underline underline-offset-2;
+  }
+  .markdown ul {
+    @apply list-disc pl-5;
+  }
+  .markdown ol {
+    @apply list-decimal pl-5;
+  }
+  .markdown code {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
+  }
+  .markdown pre {
+    @apply overflow-x-auto rounded-md bg-muted p-3;
+  }
+  .markdown pre code {
+    @apply bg-transparent p-0;
+  }
+  .markdown blockquote {
+    @apply border-l-2 border-border pl-3 text-muted-fg;
+  }
+  .markdown img {
+    @apply max-w-full rounded;
+  }
+  .markdown table {
+    @apply block overflow-x-auto;
+  }
+}

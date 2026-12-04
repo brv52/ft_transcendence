@@ -182,7 +182,9 @@ describe('static pages', () => {
     mockApi();
     renderApp('/privacy');
     await screen.findByRole('link', { name: 'Log in' });
-    expect(screen.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' }),
+    ).toBeInTheDocument();
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
     for (const topic of [
       'responsible',
@@ -208,7 +210,7 @@ describe('static pages', () => {
   it('the terms cover fair play, consequences, licence, disclaimer and termination', async () => {
     mockApi();
     renderApp('/terms');
-    await screen.findByRole('link', { name: 'Log in' });
+    await screen.findByRole('heading', { level: 1, name: 'Terms of Service' });
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
     for (const topic of [
       'Eligibility',

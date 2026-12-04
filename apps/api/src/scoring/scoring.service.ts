@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
-import { type ScoreRow, WS_SCOREBOARD_TOP } from '@flaghub/shared';
+import { type ScoreRow, WS_SCOREBOARD_TOP, type GraphSeries } from '@flaghub/shared';
 import type Redis from 'ioredis';
 import { fileUrl } from '../auth/user.mapper';
 import { CtfConfigService } from '../ctf/ctf-config.service';
@@ -124,7 +124,7 @@ export class ScoringService implements OnModuleDestroy {
     );
   }
 
-  async graph(top: number, live = false) {
+  async graph(top: number, live = false): Promise<GraphSeries[]> {
     const cutoff = live ? null : await this.ctf.publicCutoff();
     const input = await this.load(cutoff);
     const ids = computeBoard(input)

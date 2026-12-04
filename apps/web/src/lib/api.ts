@@ -87,14 +87,33 @@ export function createApi(
     });
   }
 
-  async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+  /** Sends with the token; on 401 refreshes once (single-flight) and retries. */
+  async function authed(method: string, path: string, opts: RequestOptions): Promise<Response> {
     const auth = opts.auth ?? true;
     let res = await send(method, path, opts, auth ? session.accessToken : null);
     if (res.status === 401 && auth && !NO_REFRESH.some((r) => r.test(path))) {
       const fresh = await session.refresh();
       if (fresh) res = await send(method, path, opts, fresh);
     }
+    return res;
+  }
+
+  async function failure(res: Response): Promise<ApiError> {
+    const text = await res.text();
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = undefined;
+    }
+    if (isApiError(data)) return new ApiError(res.status, data.message, data.code, data.details);
+    return new ApiError(res.status, res.statusText || 'Request failed');
+  }
+
+  async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+    const res = await authed(method, path, opts);
     if (res.status === 204) return undefined as T;
+    if (!res.ok) throw await failure(res);
     const text = await res.text();
     let data: unknown = undefined;
     if (text) {
@@ -104,15 +123,23 @@ export function createApi(
         data = text;
       }
     }
-    if (!res.ok) {
-      if (isApiError(data)) throw new ApiError(res.status, data.message, data.code, data.details);
-      throw new ApiError(res.status, res.statusText || 'Request failed');
-    }
     return data as T;
+  }
+
+  /**
+   * Binary download with the same auth/refresh path (challenge attachments need the token, so a
+   * plain link cannot fetch them). Accepts an API path or a `/api/v1/...` URL from a view.
+   */
+  async function blob(path: string, opts: Omit<RequestOptions, 'body'> = {}): Promise<Blob> {
+    const rel = path.startsWith(API_BASE) ? path.slice(API_BASE.length) : path;
+    const res = await authed('GET', rel, opts);
+    if (!res.ok) throw await failure(res);
+    return res.blob();
   }
 
   return {
     request,
+    blob,
     get: <T>(path: string, opts?: Omit<RequestOptions, 'body'>) => request<T>('GET', path, opts),
     post: <T>(path: string, body?: unknown, opts?: RequestOptions) =>
       request<T>('POST', path, { ...opts, body }),
