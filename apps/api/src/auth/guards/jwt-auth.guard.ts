@@ -1,6 +1,7 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AppException } from '../../common/errors/app.exception';
+import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthedRequest } from '../auth.types';
 import { IS_PUBLIC, OPTIONAL_AUTH } from '../decorators/public.decorator';
 import { SessionVersionService } from '../session-version.service';
@@ -16,6 +17,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly tokens: TokenService,
     private readonly sessions: SessionVersionService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -43,8 +45,18 @@ export class JwtAuthGuard implements CanActivate {
       );
     }
     const current = await this.sessions.get(claims.sub);
-    if (current === null || current !== claims.sv)
+    if (current === null || current !== claims.sv) {
+      // Bans bump the session version; tell banned users why (§9: 401 + BANNED).
+      const user =
+        current === null
+          ? null
+          : await this.prisma.user.findUnique({
+              where: { id: claims.sub },
+              select: { bannedAt: true },
+            });
+      if (user?.bannedAt) throw AppException.unauthorized('Account is banned', 'BANNED');
       throw AppException.unauthorized('Session revoked');
+    }
 
     req.user = { id: claims.sub, role: claims.role, teamId: claims.tid, sv: claims.sv };
     return true;

@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS } from '@flaghub/shared';
+import { ACHIEVEMENTS, InviteCode } from '@flaghub/shared';
 import { NestFactory } from '@nestjs/core';
 import { PasswordService } from '../../src/auth/password.service';
 import { APP_CONFIG } from '../../src/config/config.module';
@@ -145,7 +145,7 @@ describe('Seed (e2e)', () => {
     }
     const codes = (await t.prisma.team.findMany()).map((x) => x.inviteCode);
     expect(new Set(codes).size).toBe(3);
-    for (const c of codes) expect(c).toMatch(/^[A-Z0-9]{12}$/);
+    for (const c of codes) expect(InviteCode.safeParse(c).success).toBe(true);
     const res = await t
       .http()
       .post('/api/v1/auth/login')

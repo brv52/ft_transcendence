@@ -1,11 +1,14 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { PrismaService } from '../../prisma/prisma.service';
 import type { SessionVersionService } from '../session-version.service';
 import { TokenService } from '../token.service';
 import type { AppSecrets } from '../../secrets/secrets.types';
 import { IS_PUBLIC, OPTIONAL_AUTH } from '../decorators/public.decorator';
 import { CsrfHeaderGuard } from './csrf-header.guard';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { RolesGuard } from './roles.guard';
+import { ROLES_KEY } from '../decorators/roles.decorator';
 
 const tokens = new TokenService({
   jwtAccessSecret: 'a'.repeat(48),
@@ -33,7 +36,10 @@ function ctx(
 
 describe('JwtAuthGuard', () => {
   const sv = { get: jest.fn() } as unknown as jest.Mocked<SessionVersionService>;
-  const guard = new JwtAuthGuard(new Reflector(), tokens, sv);
+  const findUnique = jest.fn().mockResolvedValue({ bannedAt: null });
+  const guard = new JwtAuthGuard(new Reflector(), tokens, sv, {
+    user: { findUnique },
+  } as unknown as PrismaService);
   const bearer = async (o: Partial<{ sv: number }> = {}) =>
     `Bearer ${await tokens.signAccess({ sub: 'u1', role: 'PLAYER', tid: 't1', sv: o.sv ?? 2 })}`;
 
@@ -78,6 +84,14 @@ describe('JwtAuthGuard', () => {
     ).rejects.toMatchObject({ message: 'Token expired' });
   });
 
+  it('reports BANNED when the stale session belongs to a banned user', async () => {
+    sv.get.mockResolvedValueOnce(3);
+    findUnique.mockResolvedValueOnce({ bannedAt: new Date() });
+    await expect(
+      guard.canActivate(ctx({ authorization: await bearer() }).ctx),
+    ).rejects.toMatchObject({ status: 401, code: 'BANNED' });
+  });
+
   it('rejects a stale session version or a deleted user', async () => {
     sv.get.mockResolvedValueOnce(3);
     await expect(
@@ -96,5 +110,36 @@ describe('CsrfHeaderGuard', () => {
     expect(g.canActivate(ctx({ 'x-requested-with': 'flaghub' }).ctx)).toBe(true);
     expect(() => g.canActivate(ctx({}).ctx)).toThrow('Missing CSRF header');
     expect(() => g.canActivate(ctx({ 'x-requested-with': 'XMLHttpRequest' }).ctx)).toThrow();
+  });
+});
+
+describe('RolesGuard', () => {
+  const g = new RolesGuard(new Reflector());
+  const withUser = (role: string | null, roles?: string[]) => {
+    const c = ctx({}, {});
+    if (role) c.req.user = { id: 'u', role, teamId: null, sv: 0 };
+    if (roles) Reflect.defineMetadata(ROLES_KEY, roles, c.ctx.getHandler());
+    return c.ctx;
+  };
+
+  it('passes routes without @Roles and non-http contexts', () => {
+    expect(g.canActivate(withUser('PLAYER'))).toBe(true);
+    expect(g.canActivate(ctx({}, {}, 'ws').ctx)).toBe(true);
+  });
+
+  it('allows listed roles and rejects others with 403', () => {
+    expect(g.canActivate(withUser('ADMIN', ['ADMIN']))).toBe(true);
+    expect(g.canActivate(withUser('AUTHOR', ['AUTHOR', 'ADMIN']))).toBe(true);
+    expect(() => g.canActivate(withUser('PLAYER', ['ADMIN']))).toThrow('Insufficient role');
+  });
+
+  it('rejects guests on role-restricted routes with 401', () => {
+    expect(() => g.canActivate(withUser(null, ['ADMIN']))).toThrow(
+      expect.objectContaining({ status: 401 }),
+    );
+  });
+
+  it('treats an empty role list as unrestricted', () => {
+    expect(g.canActivate(withUser('PLAYER', []))).toBe(true);
   });
 });

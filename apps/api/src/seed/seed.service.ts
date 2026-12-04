@@ -1,10 +1,10 @@
-import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ACHIEVEMENTS, type AchievementDef, categoryMasterAchievement } from '@flaghub/shared';
 import { PasswordService } from '../auth/password.service';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/config.schema';
 import { PrismaService } from '../prisma/prisma.service';
+import { generateInviteCode } from '../teams/invite-code';
 import { APP_SECRETS, type AppSecrets } from '../secrets/secrets.types';
 import { DEFAULT_CATEGORIES, DEMO_AUTHOR, DEMO_PASSWORD, DEMO_TEAMS } from './seed.data';
 
@@ -15,13 +15,6 @@ export interface SeedReport {
   admin: 'created' | 'exists' | 'skipped-conflict';
   demo: 'created' | 'skipped-not-empty' | 'disabled';
 }
-
-const inviteCode = () =>
-  randomBytes(9)
-    .toString('base64url')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, 'X')
-    .slice(0, 12);
 
 /**
  * Idempotent bootstrap run before the API starts (§16): reference data is upserted on every run,
@@ -118,7 +111,7 @@ export class SeedService {
       });
       for (const team of DEMO_TEAMS) {
         const created = await tx.team.create({
-          data: { name: team.name, slug: team.slug, inviteCode: inviteCode() },
+          data: { name: team.name, slug: team.slug, inviteCode: generateInviteCode() },
         });
         for (const [i, username] of team.members.entries()) {
           const user = await tx.user.create({
