@@ -1,0 +1,32 @@
+{
+  "name": "@flaghub/terminal-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web terminal gateway: single-use tickets, a scoped cookie, then a proxy to the team attackbox's ttyd",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "jest --coverage",
+    "test:integration": "jest --config jest.integration.config.js --runInBand --coverage"
+  },
+  "dependencies": {
+    "@flaghub/shared": "workspace:*",
+    "@flaghub/vault": "workspace:*",
+    "fastify": "5.6.2",
+    "http-proxy": "1.18.1",
+    "ioredis": "5.11.1",
+    "jose": "5.10.0",
+    "pino": "9.14.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/http-proxy": "1.17.16",
+    "@types/jest": "29.5.14",
+    "@types/ws": "8.18.1",
+    "jest": "29.7.0",
+    "ts-jest": "29.4.15",
+    "typescript": "5.9.3",
+    "ws": "8.18.3"
+  }
+}
