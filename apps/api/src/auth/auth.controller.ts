@@ -16,8 +16,11 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   AUTH,
   LoginDto as LoginSchema,
+  MfaVerifyDto as MfaVerifySchema,
   PasswordChangeDto as PasswordChangeSchema,
   RegisterDto as RegisterSchema,
+  TwoFaCodeDto as TwoFaCodeSchema,
+  TwoFaDisableDto as TwoFaDisableSchema,
 } from '@flaghub/shared';
 import type { Request, Response } from 'express';
 import { createZodDto } from 'nestjs-zod';
@@ -27,10 +30,14 @@ import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
 import { CsrfHeaderGuard } from './guards/csrf-header.guard';
 import type { IssuedRefresh } from './refresh-token.service';
+import { TwoFactorService } from './two-factor.service';
 
 class RegisterDto extends createZodDto(RegisterSchema) {}
 class LoginDto extends createZodDto(LoginSchema) {}
 class PasswordChangeDto extends createZodDto(PasswordChangeSchema) {}
+class MfaVerifyDto extends createZodDto(MfaVerifySchema) {}
+class TwoFaCodeDto extends createZodDto(TwoFaCodeSchema) {}
+class TwoFaDisableDto extends createZodDto(TwoFaDisableSchema) {}
 
 const cookieOptions = (expires?: Date) => ({
   httpOnly: true,
@@ -56,7 +63,10 @@ const refreshCookie = (req: Request): string | undefined => {
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly twoFactor: TwoFactorService,
+  ) {}
 
   @Public()
   @Post('register')
@@ -133,5 +143,52 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   revokeSession(@CurrentUser() user: AuthUser, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.auth.revokeSession(user.id, id);
+  }
+
+  @Public()
+  @Post('2fa/verify')
+  @HttpCode(HttpStatus.OK)
+  async verify2fa(
+    @Body() dto: MfaVerifyDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const session = await this.twoFactor.verifyLogin(dto, requestMeta(req));
+    setRefreshCookie(res, session.refresh);
+    return { accessToken: session.accessToken, user: session.user };
+  }
+
+  @ApiBearerAuth()
+  @Post('2fa/setup')
+  @HttpCode(HttpStatus.OK)
+  setup2fa(@CurrentUser() user: AuthUser) {
+    return this.twoFactor.setup(user.id);
+  }
+
+  @ApiBearerAuth()
+  @Post('2fa/enable')
+  @HttpCode(HttpStatus.OK)
+  enable2fa(@CurrentUser() user: AuthUser, @Body() dto: TwoFaCodeDto, @Req() req: Request) {
+    return this.twoFactor.enable(user.id, dto.code, refreshCookie(req), requestMeta(req));
+  }
+
+  @ApiBearerAuth()
+  @Post('2fa/disable')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  disable2fa(@CurrentUser() user: AuthUser, @Body() dto: TwoFaDisableDto, @Req() req: Request) {
+    return this.twoFactor.disable(
+      user.id,
+      dto.password,
+      dto.code,
+      refreshCookie(req),
+      requestMeta(req),
+    );
+  }
+
+  @ApiBearerAuth()
+  @Post('2fa/recovery-codes')
+  @HttpCode(HttpStatus.OK)
+  recoveryCodes(@CurrentUser() user: AuthUser, @Body() dto: TwoFaCodeDto, @Req() req: Request) {
+    return this.twoFactor.regenerateRecoveryCodes(user.id, dto.code, requestMeta(req));
   }
 }

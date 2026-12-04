@@ -107,7 +107,8 @@ export class AuthService {
 
     if (user.totpEnabled) {
       const { token, jti } = await this.tokens.signMfa(user.id);
-      await this.redis.set(`mfa:attempts:${jti}`, '0', 'EX', AUTH.mfaTokenTtlSec);
+      // Sentinel 1 = issued, no attempts yet (a missing key INCRs to 1 and is rejected).
+      await this.redis.set(`mfa:attempts:${jti}`, '1', 'EX', AUTH.mfaTokenTtlSec);
       return { mfaRequired: true, mfaToken: token };
     }
     return { mfaRequired: false, ...(await this.createSession(user, meta)) };

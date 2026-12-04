@@ -8,6 +8,7 @@ import { PasswordService } from './password.service';
 import { RefreshTokenService } from './refresh-token.service';
 import { SessionVersionService } from './session-version.service';
 import { TokenService } from './token.service';
+import { TwoFactorService } from './two-factor.service';
 
 @Global()
 @Module({
@@ -19,8 +20,16 @@ import { TokenService } from './token.service';
     RefreshTokenService,
     SessionVersionService,
     LockoutService,
+    TwoFactorService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
-  exports: [AuthService, PasswordService, TokenService, RefreshTokenService, SessionVersionService],
+  exports: [
+    AuthService,
+    PasswordService,
+    TokenService,
+    RefreshTokenService,
+    SessionVersionService,
+    TwoFactorService,
+  ],
 })
 export class AuthModule {}

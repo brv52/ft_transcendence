@@ -6,6 +6,7 @@ const integration = [
   'src/auth/refresh-token.service.ts',
   'src/auth/session-version.service.ts',
   'src/auth/lockout.service.ts',
+  'src/auth/two-factor.service.ts',
   'src/audit/audit.service.ts',
   'src/prisma/prisma.service.ts',
   'src/redis/redis.module.ts',
