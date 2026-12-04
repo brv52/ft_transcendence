@@ -12,7 +12,8 @@ server {
   listen 8080 default_server;
   server_name _;
 
-  location = /healthz { access_log off; default_type text/plain; return 200 "ok"; }
+  # static liveness probe: nothing to inspect (and probes use a numeric Host)
+  location = /healthz { modsecurity off; access_log off; default_type text/plain; return 200 "ok"; }
   location / { return 301 https://$host:${HTTPS_PORT}$request_uri; }
 }
 
@@ -33,7 +34,8 @@ server {
 
   include /etc/nginx/snippets/security-headers.conf;
 
-  location = /healthz { access_log off; default_type text/plain; return 200 "ok"; }
+  # static liveness probe: nothing to inspect (and probes use a numeric Host)
+  location = /healthz { modsecurity off; access_log off; default_type text/plain; return 200 "ok"; }
 
   location /api/ {
     proxy_pass $flaghub_api;

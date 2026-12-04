@@ -31,6 +31,11 @@ ENV API_UPSTREAM=api:3000 \
     ANOMALY_OUTBOUND=4 \
     SERVER_TOKENS=off \
     SERVER_HEADER=""
+# Audit only rule matches and 5xx (not every 401 from a failed login), and never log request
+# headers/bodies or response headers: they carry passwords, bearer tokens and refresh cookies.
+# A = transaction line (method, URI, client), H = rule messages, Z = end.
+ENV MODSEC_AUDIT_LOG_RELEVANT_STATUS="^5" \
+    MODSEC_AUDIT_LOG_PARTS=AHZ
 COPY infra/waf/nginx/default.conf.template /etc/nginx/templates/conf.d/default.conf.template
 COPY infra/waf/nginx/snippets/ /etc/nginx/templates/snippets/
 COPY infra/waf/modsecurity/*.conf /etc/modsecurity.d/owasp-crs/rules/

@@ -127,3 +127,33 @@ json() { curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/j
   [[ "$output" == *'"transaction"'* ]]
   [[ "$output" == *'audit='* ]]
 }
+
+@test "audit log never contains bearer tokens, cookies or request bodies" {
+  curl -sk -o /dev/null -X POST "$HTTPS/api/v1/teams?x=%3Cscript%3Ealert(2)%3C/script%3E" \
+    -H 'Authorization: Bearer AUDIT-LEAK-TOKEN' -H 'Cookie: fh_rt=AUDIT-LEAK-COOKIE' \
+    -H 'Content-Type: application/json' --data '{"password":"AUDIT-LEAK-BODY"}'
+  sleep 1
+  run docker compose -f "$DIR/compose.yml" logs waf
+  [[ "$output" == *'alert(2)'* ]] || [[ "$output" == *'/api/v1/teams'* ]]
+  [[ "$output" != *AUDIT-LEAK-TOKEN* ]]
+  [[ "$output" != *AUDIT-LEAK-COOKIE* ]]
+  [[ "$output" != *AUDIT-LEAK-BODY* ]]
+}
+
+@test "strong passwords with < > ' & pass on credential endpoints only" {
+  pw='Str0ng<word>&P@ss'"'"'1 OR 1=1'
+  for path in register login password 2fa/disable; do
+    [ "$(json "/api/v1/auth/$path" "{\"login\":\"bob\",\"password\":\"$pw\",\"currentPassword\":\"$pw\",\"newPassword\":\"$pw\"}")" = 200 ]
+  done
+  # the same value in another field, or on another endpoint, is still inspected
+  [ "$(json /api/v1/auth/login "{\"login\":\"$pw\",\"password\":\"x\"}")" = 403 ]
+  [ "$(json /api/v1/teams "{\"password\":\"$pw\"}")" = 403 ]
+}
+
+@test "requests without rule matches (incl. health probes) are not audited" {
+  before="$(docker compose -f "$DIR/compose.yml" logs waf | grep -c '"transaction"' || true)"
+  for _ in 1 2 3; do code "$HTTPS/api/v1/teams" >/dev/null; code "https://127.0.0.1:${HTTPS##*:}/healthz" >/dev/null; done
+  sleep 6 # spans at least one container healthcheck
+  after="$(docker compose -f "$DIR/compose.yml" logs waf | grep -c '"transaction"' || true)"
+  [ "$before" = "$after" ]
+}
