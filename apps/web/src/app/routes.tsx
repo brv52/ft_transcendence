@@ -85,7 +85,7 @@ export const routes: RouteObject[] = [
       {
         path: '/register',
         element: (
-          <GuestOnly>
+          <GuestOnly home="/team">
             <RegisterPage />
           </GuestOnly>
         ),

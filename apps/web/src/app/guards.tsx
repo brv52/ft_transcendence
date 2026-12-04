@@ -22,12 +22,21 @@ export function RequireAuth({ roles, children }: { roles?: Role[]; children: Rea
   return <>{children}</>;
 }
 
-/** Login/register pages: signed-in users are sent on. */
-export function GuestOnly({ children }: { children: ReactNode }) {
+/**
+ * Login/register pages: signed-in users are sent on (`?next`, else `home`). The redirect is also
+ * what a fresh login/registration lands on, because the auth state can render before the page's
+ * own navigate() runs.
+ */
+export function GuestOnly({ children, home }: { children: ReactNode; home?: string }) {
   const { status } = useAuth();
   const location = useLocation();
   if (status === 'loading') return <PageSpinner />;
   if (status === 'authenticated')
-    return <Navigate to={safeNext(new URLSearchParams(location.search).get('next'))} replace />;
+    return (
+      <Navigate
+        to={safeNext(new URLSearchParams(location.search).get('next') ?? home ?? null)}
+        replace
+      />
+    );
   return <>{children}</>;
 }

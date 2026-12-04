@@ -193,11 +193,20 @@ describe('Register page', () => {
     expect(await screen.findByText('Username already taken')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(router.location.pathname).toBe('/team'));
+    // …and stays there: the guest-only guard must not bounce the new account to /challenges.
+    await new Promise((r) => setTimeout(r, 100));
+    expect(router.location.pathname).toBe('/team');
   });
 
-  it('signed-in users are sent away from login and register', async () => {
+  it('signed-in users are sent away from register to their team (or ?next)', async () => {
     mockApi(signedIn());
     const { router } = renderApp('/register');
-    await waitFor(() => expect(router.location.pathname).toBe('/challenges'));
+    await waitFor(() => expect(router.location.pathname).toBe('/team'));
+  });
+
+  it('?next still wins on register', async () => {
+    mockApi(signedIn());
+    const { router } = renderApp('/register?next=/scoreboard');
+    await waitFor(() => expect(router.location.pathname).toBe('/scoreboard'));
   });
 });
