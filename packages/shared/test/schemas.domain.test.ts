@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AdminChallengeStateDto,
   AdminUserCreateDto,
+  AdminUserListQuery,
   AdminUserUpdateDto,
   AnnouncementCreateDto,
   AuditLogQuery,
@@ -21,8 +22,10 @@ import {
   slugify,
   TeamCreateDto,
   TeamInviteCreateDto,
+  TeamListQuery,
   TeamMemberUpdateDto,
   TeamUpdateDto,
+  UserListQuery,
 } from '../src';
 
 const issuesAt = (r: { success: boolean; error?: { issues: { path: (string | number)[] }[] } }) =>
@@ -306,5 +309,29 @@ describe('admin schemas', () => {
     expect(AnnouncementCreateDto.safeParse({ title: '', body: 'x' }).success).toBe(false);
     expect(AuditLogQuery.safeParse({ actorId: 'nope' }).success).toBe(false);
     expect(AuditLogQuery.parse({ from: '2026-01-01' }).from).toBeInstanceOf(Date);
+  });
+});
+
+describe('list query schemas', () => {
+  it('UserListQuery / TeamListQuery: trimmed optional search with pagination defaults', () => {
+    expect(UserListQuery.parse({ q: '  neo ' })).toEqual({ q: 'neo', page: 1, pageSize: 20 });
+    expect(TeamListQuery.parse({ page: '2' })).toEqual({ page: 2, pageSize: 20 });
+    expect(UserListQuery.safeParse({ q: 'x'.repeat(65) }).success).toBe(false);
+  });
+
+  it('AdminUserListQuery coerces banned and validates role', () => {
+    expect(AdminUserListQuery.parse({ banned: 'true', role: 'ADMIN' })).toMatchObject({
+      banned: true,
+      role: 'ADMIN',
+    });
+    expect(AdminUserListQuery.parse({ banned: '0' }).banned).toBe(false);
+    expect(AdminUserListQuery.safeParse({ role: 'GOD' }).success).toBe(false);
+  });
+
+  it('AuditLogQuery is paginated and coerces dates', () => {
+    const q = AuditLogQuery.parse({ from: '2026-01-01', pageSize: '50' });
+    expect(q.from).toBeInstanceOf(Date);
+    expect(q.pageSize).toBe(50);
+    expect(AuditLogQuery.safeParse({ actorId: 'nope' }).success).toBe(false);
   });
 });

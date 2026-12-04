@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Username } from './auth';
+import { PaginationQuery } from './common';
 
 export const TeamName = z
   .string()
@@ -46,3 +47,7 @@ export function slugify(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 48);
 }
+
+/** GET /teams */
+export const TeamListQuery = PaginationQuery.extend({ q: z.string().trim().max(64).optional() });
+export type TeamListQuery = z.infer<typeof TeamListQuery>;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PaginationQuery } from './common';
 
 const IsoDate = z.coerce.date();
 
@@ -31,7 +32,7 @@ export const AnnouncementCreateDto = z.object({
 });
 export type AnnouncementCreateDto = z.infer<typeof AnnouncementCreateDto>;
 
-export const AuditLogQuery = z.object({
+export const AuditLogQuery = PaginationQuery.extend({
   action: z.string().max(64).optional(),
   actorId: z.string().uuid().optional(),
   from: IsoDate.optional(),
