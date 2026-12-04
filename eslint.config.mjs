@@ -35,6 +35,13 @@ export default tseslint.config(
     },
   },
   {
+    // NestJS relies on emitted decorator metadata: keep value imports for injected classes.
+    files: ['apps/api/**/*.ts', 'apps/orchestrator/**/*.ts'],
+    languageOptions: {
+      parserOptions: { emitDecoratorMetadata: true, experimentalDecorators: true },
+    },
+  },
+  {
     files: ['**/*.test.ts', '**/*.spec.ts', '**/test/**/*.ts'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
