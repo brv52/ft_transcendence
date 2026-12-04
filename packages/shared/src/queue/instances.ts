@@ -30,6 +30,8 @@ export const INSTANCE_LABELS = {
   hostPorts: 'flaghub.hostPorts',
   teamId: 'flaghub.teamId',
   host: 'flaghub.host',
+  /** Network label: the deployment network name (`dmz`, `default`). */
+  net: 'flaghub.net',
   /** Network label: the team attackbox joins this network. */
   attachable: 'flaghub.attachable',
   /** Throwaway checker deployments carry the check id instead of an instance state entry. */

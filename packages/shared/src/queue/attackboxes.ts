@@ -26,7 +26,14 @@ export const ATTACKBOX_LABELS = {
   id: 'flaghub.attackboxId',
   teamId: 'flaghub.teamId',
   expiresAt: 'flaghub.expiresAt',
+  /** On `fh-term-<team>` networks. */
+  terminal: 'flaghub.terminal',
+  /** Set (compose) on the terminal-gateway container, which the orchestrator joins to them. */
+  gateway: 'flaghub.terminal-gateway',
 } as const;
+
+/** Unix user ttyd logs in as inside the attackbox. */
+export const ATTACKBOX_USER = 'hacker';
 
 export const ATTACKBOX_IMAGE = 'flaghub/attackbox:latest';
 export const TTYD_PORT = 7681;
