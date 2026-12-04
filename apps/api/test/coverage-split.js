@@ -10,6 +10,7 @@ const integration = [
   'src/audit/audit.service.ts',
   'src/prisma/prisma.service.ts',
   'src/redis/redis.module.ts',
+  'src/docs/swagger.ts',
 ];
 const common = ['!src/main.ts', '!src/**/*.module.ts', '!src/**/index.ts', '!src/**/*.types.ts'];
 module.exports = {

@@ -6,11 +6,13 @@ import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { APP_CONFIG } from './config/config.module';
 import type { AppConfig } from './config/config.schema';
+import { setupSwagger } from './docs/swagger';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   configureApp(app);
+  setupSwagger(app);
   const config = app.get<AppConfig>(APP_CONFIG);
   await app.listen(config.PORT, '0.0.0.0');
 }
