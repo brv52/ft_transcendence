@@ -5,6 +5,8 @@ import {
   type RegisterDto,
   levelForXp,
   AUTH,
+  type MeResponse,
+  type MeUser,
 } from '@flaghub/shared';
 import type { User } from '@prisma/client';
 import type Redis from 'ioredis';
@@ -19,7 +21,7 @@ import { PasswordService } from './password.service';
 import { RefreshTokenService, type IssuedRefresh } from './refresh-token.service';
 import { SessionVersionService } from './session-version.service';
 import { TokenService } from './token.service';
-import { toMeUser, type MeUser } from './user.mapper';
+import { toMeUser } from './user.mapper';
 
 export interface SessionResult {
   accessToken: string;
@@ -168,7 +170,7 @@ export class AuthService {
     return this.refreshTokens.revoke(token ?? '');
   }
 
-  async me(userId: string) {
+  async me(userId: string): Promise<MeResponse> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { membership: { include: { team: true } } },

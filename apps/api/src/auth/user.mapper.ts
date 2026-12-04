@@ -1,4 +1,4 @@
-import { levelForXp } from '@flaghub/shared';
+import { levelForXp, type MeUser } from '@flaghub/shared';
 import type { User } from '@prisma/client';
 
 export const fileUrl = (id: string | null | undefined): string | null =>
@@ -12,7 +12,7 @@ export const wsUser = (u: { id: string; username: string; avatarFileId: string |
 });
 
 /** The authenticated user's own view (never includes hashes or secrets). */
-export function toMeUser(u: User) {
+export function toMeUser(u: User): MeUser {
   return {
     id: u.id,
     email: u.email,
@@ -27,4 +27,3 @@ export function toMeUser(u: User) {
     createdAt: u.createdAt.toISOString(),
   };
 }
-export type MeUser = ReturnType<typeof toMeUser>;

@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens (§15.2) as HSL triplets; Tailwind reads them through hsl(var(--x) / alpha). */
+@layer base {
+  :root {
+    --bg: 0 0% 100%;
+    --fg: 150 10% 10%;
+    --card: 0 0% 98%;
+    --muted: 150 8% 93%;
+    --muted-fg: 150 5% 38%;
+    --border: 150 8% 85%;
+    --primary: 142 71% 35%;
+    --primary-fg: 0 0% 100%;
+    --danger: 0 72% 45%;
+    --warning: 38 92% 40%;
+    --cat-web: 199 89% 40%;
+    --cat-crypto: 271 76% 50%;
+    --cat-pwn: 0 72% 45%;
+    --cat-forensics: 38 92% 40%;
+    --cat-rev: 330 80% 45%;
+    --cat-misc: 150 5% 40%;
+  }
+  .dark {
+    --bg: 140 15% 5%;
+    --fg: 140 15% 90%;
+    --card: 140 12% 8%;
+    --muted: 140 10% 13%;
+    --muted-fg: 140 8% 62%;
+    --border: 140 10% 18%;
+    --primary: 142 71% 45%; /* #22c55e */
+    --primary-fg: 140 15% 5%;
+    --danger: 0 84% 60%;
+    --warning: 38 92% 50%;
+    --cat-web: 199 89% 58%;
+    --cat-crypto: 271 81% 70%;
+    --cat-pwn: 0 84% 65%;
+    --cat-forensics: 38 92% 58%;
+    --cat-rev: 330 81% 65%;
+    --cat-misc: 140 8% 62%;
+  }
+  * {
+    @apply border-border;
+  }
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-fg antialiased;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-bg;
+  }
+}

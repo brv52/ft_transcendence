@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   type CtfConfigUpdateDto,
+  type CtfStatus,
   ctfPhase,
   isCtfRunning,
   isScoreboardFrozen,
@@ -42,7 +43,7 @@ export class CtfConfigService {
     );
   }
 
-  async status(now = new Date()) {
+  async status(now = new Date()): Promise<CtfStatus> {
     const c = await this.get();
     return {
       ...c,
