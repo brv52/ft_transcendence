@@ -1,0 +1,140 @@
+import { randomBytes } from 'node:crypto';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ACHIEVEMENTS, type AchievementDef, categoryMasterAchievement } from '@flaghub/shared';
+import { PasswordService } from '../auth/password.service';
+import { APP_CONFIG } from '../config/config.module';
+import type { AppConfig } from '../config/config.schema';
+import { PrismaService } from '../prisma/prisma.service';
+import { APP_SECRETS, type AppSecrets } from '../secrets/secrets.types';
+import { DEFAULT_CATEGORIES, DEMO_AUTHOR, DEMO_PASSWORD, DEMO_TEAMS } from './seed.data';
+
+export interface SeedReport {
+  categories: number;
+  achievements: number;
+  ctfConfigCreated: boolean;
+  admin: 'created' | 'exists' | 'skipped-conflict';
+  demo: 'created' | 'skipped-not-empty' | 'disabled';
+}
+
+const inviteCode = () =>
+  randomBytes(9)
+    .toString('base64url')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, 'X')
+    .slice(0, 12);
+
+/**
+ * Idempotent bootstrap run before the API starts (§16): reference data is upserted on every run,
+ * CtfConfig and the admin are created only when missing, demo data only into an empty database.
+ */
+@Injectable()
+export class SeedService {
+  private readonly logger = new Logger(SeedService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly passwords: PasswordService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(APP_SECRETS) private readonly secrets: AppSecrets,
+  ) {}
+
+  async run(): Promise<SeedReport> {
+    const categories = await this.upsertCategories();
+    const achievements = await this.upsertAchievements();
+    const ctfConfigCreated = await this.ensureCtfConfig();
+    const admin = await this.ensureAdmin();
+    const demo = this.config.SEED_DEMO_DATA ? await this.seedDemo() : 'disabled';
+    const report: SeedReport = { categories, achievements, ctfConfigCreated, admin, demo };
+    this.logger.log(report, 'Seed complete');
+    return report;
+  }
+
+  async upsertCategories(): Promise<number> {
+    for (const c of DEFAULT_CATEGORIES) {
+      await this.prisma.category.upsert({ where: { slug: c.slug }, create: { ...c }, update: {} });
+    }
+    return DEFAULT_CATEGORIES.length;
+  }
+
+  /** Static achievements plus CATEGORY_MASTER_<slug> for every existing category. */
+  async upsertAchievements(): Promise<number> {
+    const categories = await this.prisma.category.findMany({ select: { slug: true, name: true } });
+    const defs: AchievementDef[] = [...ACHIEVEMENTS, ...categories.map(categoryMasterAchievement)];
+    for (const { code, ...data } of defs) {
+      await this.prisma.achievement.upsert({
+        where: { code },
+        create: { code, ...data },
+        update: data,
+      });
+    }
+    return defs.length;
+  }
+
+  async ensureCtfConfig(): Promise<boolean> {
+    const existing = await this.prisma.ctfConfig.findUnique({ where: { id: 1 } });
+    if (existing) return false;
+    await this.prisma.ctfConfig.create({ data: { id: 1, name: this.config.CTF_NAME } });
+    return true;
+  }
+
+  /** Creates the bootstrap ADMIN only if no admin exists; never touches an existing account. */
+  async ensureAdmin(): Promise<SeedReport['admin']> {
+    if (await this.prisma.user.count({ where: { role: 'ADMIN' } })) return 'exists';
+    const { adminEmail, adminUsername, adminPassword } = this.secrets.bootstrap;
+    const clash = await this.prisma.user.findFirst({
+      where: { OR: [{ email: adminEmail }, { username: adminUsername }] },
+    });
+    if (clash) {
+      this.logger.warn(
+        { username: adminUsername },
+        'Bootstrap admin skipped: username or email already taken',
+      );
+      return 'skipped-conflict';
+    }
+    await this.prisma.user.create({
+      data: {
+        email: adminEmail,
+        username: adminUsername,
+        passwordHash: await this.passwords.hash(adminPassword),
+        role: 'ADMIN',
+        acceptedTermsAt: new Date(),
+      },
+    });
+    return 'created';
+  }
+
+  /** Demo users and teams, only when no non-admin user and no team exist yet. */
+  async seedDemo(): Promise<SeedReport['demo']> {
+    const [users, teams] = await Promise.all([
+      this.prisma.user.count({ where: { role: { not: 'ADMIN' } } }),
+      this.prisma.team.count(),
+    ]);
+    if (users > 0 || teams > 0) return 'skipped-not-empty';
+    const passwordHash = await this.passwords.hash(DEMO_PASSWORD);
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.create({
+        data: { ...DEMO_AUTHOR, role: 'AUTHOR', passwordHash, acceptedTermsAt: now },
+      });
+      for (const team of DEMO_TEAMS) {
+        const created = await tx.team.create({
+          data: { name: team.name, slug: team.slug, inviteCode: inviteCode() },
+        });
+        for (const [i, username] of team.members.entries()) {
+          const user = await tx.user.create({
+            data: {
+              username,
+              email: `${username}@flaghub.local`,
+              passwordHash,
+              acceptedTermsAt: now,
+            },
+          });
+          await tx.teamMember.create({
+            data: { teamId: created.id, userId: user.id, role: i === 0 ? 'CAPTAIN' : 'MEMBER' },
+          });
+        }
+      }
+    });
+    return 'created';
+  }
+}

@@ -11,8 +11,16 @@ const integration = [
   'src/prisma/prisma.service.ts',
   'src/redis/redis.module.ts',
   'src/docs/swagger.ts',
+  'src/seed/seed.service.ts',
+  'src/seed/seed.data.ts',
 ];
-const common = ['!src/main.ts', '!src/**/*.module.ts', '!src/**/index.ts', '!src/**/*.types.ts'];
+const common = [
+  '!src/main.ts',
+  '!src/seed.ts',
+  '!src/**/*.module.ts',
+  '!src/**/index.ts',
+  '!src/**/*.types.ts',
+];
 module.exports = {
   unit: [
     'src/**/*.ts',
