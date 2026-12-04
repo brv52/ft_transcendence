@@ -10,7 +10,7 @@
     "typecheck": "prisma generate && tsc --noEmit -p tsconfig.json",
     "test": "prisma generate && jest --coverage",
     "test:watch": "jest --watch",
-    "test:e2e": "prisma generate && jest --config jest.e2e.config.js --runInBand",
+    "test:e2e": "prisma generate && jest --config jest.e2e.config.js --runInBand --coverage",
     "prisma:generate": "prisma generate"
   },
   "dependencies": {
@@ -20,7 +20,10 @@
     "@nestjs/platform-express": "10.4.22",
     "@nestjs/swagger": "7.4.2",
     "@prisma/client": "5.22.0",
+    "argon2": "0.44.0",
     "cookie-parser": "1.4.7",
+    "ioredis": "5.11.1",
+    "jose": "5.10.0",
     "nestjs-pino": "4.6.1",
     "nestjs-zod": "4.3.1",
     "pino": "9.14.0",
