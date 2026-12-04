@@ -20,8 +20,17 @@ x-instance-settings: &instance-settings
   INSTANCE_CPUS: ${INSTANCE_CPUS:-0.5}
   INSTANCE_PIDS: ${INSTANCE_PIDS:-128}
   INSTANCE_BLOCK_EGRESS: ${INSTANCE_BLOCK_EGRESS:-true}
-  INSTANCE_START_TIMEOUT_SEC: ${INSTANCE_START_TIMEOUT_SEC:-60}
+  INSTANCE_START_TIMEOUT_SEC: ${INSTANCE_START_TIMEOUT_SEC:-120}
   INSTANCE_EXTEND_WINDOW_SEC: ${INSTANCE_EXTEND_WINDOW_SEC:-600}
+  INSTANCE_MAX_CONTAINERS_GLOBAL: ${INSTANCE_MAX_CONTAINERS_GLOBAL:-60}
+
+# Attackboxes (one per team) and the web terminal (§B5), shared by the API and the orchestrator.
+x-attackbox-settings: &attackbox-settings
+  ATTACKBOX_ENABLED: ${ATTACKBOX_ENABLED:-true}
+  ATTACKBOX_TTL: ${ATTACKBOX_TTL:-3600}
+  ATTACKBOX_MAX_TTL: ${ATTACKBOX_MAX_TTL:-14400}
+  ATTACKBOX_IDLE_TIMEOUT: ${ATTACKBOX_IDLE_TIMEOUT:-1800}
+  ATTACKBOX_MAX_GLOBAL: ${ATTACKBOX_MAX_GLOBAL:-20}
 
 services:
   # ---- One-shot: local CA + server certificate --------------------------------------------
@@ -71,6 +80,7 @@ services:
       - vault-keys:/vault-keys
       - approle-api:/approle/api
       - approle-orch:/approle/orchestrator
+      - approle-gateway:/approle/terminal-gateway
       - bootstrap-secrets:/bootstrap
       - ./infra/vault/policies:/policies:ro
       - certs:/certs:ro
@@ -125,7 +135,8 @@ services:
     # Settings are passed one by one (no env_file): .env also holds the bootstrap admin password,
     # which only vault-init may see. Every secret reaches the API through Vault.
     environment:
-      <<: [*vault-client, *instance-settings]
+      <<: [*vault-client, *instance-settings, *attackbox-settings]
+      CHECKER_TIMEOUT: ${CHECKER_TIMEOUT:-300}
       NODE_ENV: ${NODE_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       CTF_NAME: ${CTF_NAME:-FlagHub CTF}
@@ -161,11 +172,19 @@ services:
     build: { context: ., dockerfile: apps/orchestrator/Dockerfile, target: prod }
     image: flaghub/orchestrator:local
     environment:
-      <<: *vault-client
+      <<: [*vault-client, *attackbox-settings]
       NODE_ENV: ${NODE_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       INSTANCE_PORT_RANGE: ${INSTANCE_PORT_RANGE:-40000-40199}
       INSTANCE_BLOCK_EGRESS: ${INSTANCE_BLOCK_EGRESS:-true}
+      # Checker deployments use the strict limits; machine hosts and attackboxes their own (§B2).
+      INSTANCE_MEMORY: ${INSTANCE_MEMORY:-256m}
+      INSTANCE_CPUS: ${INSTANCE_CPUS:-0.5}
+      INSTANCE_PIDS: ${INSTANCE_PIDS:-128}
+      INSTANCE_MACHINE_RUNTIME: ${INSTANCE_MACHINE_RUNTIME:-auto}
+      MACHINE_MEMORY: ${MACHINE_MEMORY:-512m}
+      MACHINE_CPUS: ${MACHINE_CPUS:-1.0}
+      MACHINE_PIDS: ${MACHINE_PIDS:-256}
       DOCKER_HOST: tcp://docker-proxy:2375
       VAULT_ROLE_ID_FILE: /approle/role_id
       VAULT_SECRET_ID_FILE: /approle/secret_id
@@ -178,6 +197,32 @@ services:
       redis: { condition: service_healthy }
       docker-proxy: { condition: service_started }
       api: { condition: service_healthy }
+
+  terminal-gateway:
+    <<: *svc
+    build: { context: ., dockerfile: apps/terminal-gateway/Dockerfile, target: prod }
+    image: flaghub/terminal-gateway:local
+    environment:
+      <<: *vault-client
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PUBLIC_ORIGIN: https://${PUBLIC_HOST_RESOLVED:-localhost}:${HTTPS_PORT:-8443}
+      TERMINAL_MAX_SESSIONS_PER_BOX: ${TERMINAL_MAX_SESSIONS_PER_BOX:-4}
+      VAULT_ROLE_ID_FILE: /approle/role_id
+      VAULT_SECRET_ID_FILE: /approle/secret_id
+      REDIS_HOST: redis
+    # The orchestrator finds the gateway by this label and joins it to every fh-term-<team>
+    # network (and only those): attackboxes are reachable from the gateway, nothing else.
+    labels: { flaghub.terminal-gateway: 'true' }
+    volumes: [approle-gateway:/approle:ro, certs:/certs:ro]
+    networks: [app, data]
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/healthz >/dev/null']
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   docker-proxy:
     <<: *svc
@@ -213,7 +258,9 @@ services:
     ports: ['${HTTPS_PORT:-8443}:8443', '${HTTP_PORT:-8080}:8080']
     volumes: [certs:/certs:ro]
     networks: [edge, app]
-    depends_on: { api: { condition: service_healthy } }
+    depends_on:
+      api: { condition: service_healthy }
+      terminal-gateway: { condition: service_healthy }
     healthcheck:
       test: ['CMD-SHELL', 'curl -fsk https://127.0.0.1:8443/healthz >/dev/null']
       interval: 5s
@@ -234,6 +281,7 @@ volumes:
   vault-keys: {}
   approle-api: {}
   approle-orch: {}
+  approle-gateway: {}
   bootstrap-secrets: {}
   pg-data: {}
   redis-data: {}

@@ -35,6 +35,7 @@ json() { curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/j
   [[ "$output" == *"permissions-policy:"* ]]
   [[ "$output" == *"content-security-policy: default-src 'self'"* ]]
   [[ "$output" == *"frame-ancestors 'none'"* ]]
+  [[ "$output" == *"frame-src 'self'"* ]]
   [[ "$output" != *"nginx/"* ]]
   [ "$(code "$HTTPS/challenges/some-slug")" = 200 ]
 }
@@ -164,3 +165,28 @@ json() { curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/j
   [ "$status" -eq 0 ]
   [[ "$output" == *"0 failed"* ]]
 }
+
+@test "the web terminal is proxied, frameable by FlagHub only, and its inline page is not blocked" {
+  abx=0b5b8c1e-3d0a-4f7e-9a51-6e2f8c9d1a01
+  run curl -sk -D - "$HTTPS/terminal/$abx/"
+  [[ "$output" == *"HTTP/2 200"* ]]
+  [[ "$output" == *"ttyd /terminal/$abx/"* ]]
+  [[ "$output" == *"x-frame-options: SAMEORIGIN"* ]]
+  [[ "$output" != *"x-frame-options: DENY"* ]]
+  [[ "$output" == *"frame-ancestors 'self'"* ]]
+  [[ "$output" == *"script-src 'self' 'unsafe-inline'"* ]]
+  [[ "$output" == *"cache-control: no-store"* ]]
+  [[ "$output" == *"strict-transport-security"* ]]
+}
+
+@test "terminal requests are still inspected (attacks in the URL are blocked)" {
+  abx=0b5b8c1e-3d0a-4f7e-9a51-6e2f8c9d1a01
+  [ "$(code "$HTTPS/terminal/$abx/?x=%3Cscript%3Ealert(1)%3C/script%3E")" = 403 ]
+  # nginx itself refuses a path that normalizes above the root (400) before ModSecurity (403)
+  [[ "$(code "$HTTPS/terminal/$abx/..%2f..%2f..%2fetc%2fpasswd")" =~ ^(400|403)$ ]]
+  [ "$(code "$HTTPS/terminal/$abx/?f=../../../etc/passwd")" = 403 ]
+  # a ticket (JWT) in the query string passes
+  t='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0aWQiOiIzZThlYmY0MSIsInNpZCI6ImFiYyJ9.c2lnbmF0dXJlX2hlcmVfb2s'
+  [ "$(code "$HTTPS/terminal/$abx/?t=$t")" = 200 ]
+}
+

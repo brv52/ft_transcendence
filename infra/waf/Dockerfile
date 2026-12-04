@@ -19,6 +19,7 @@ RUN pnpm --filter @flaghub/shared build && pnpm --filter @flaghub/web build
 FROM owasp/modsecurity-crs:4.25.2-nginx-alpine-202611300311-lts AS base
 ENV API_UPSTREAM=api:3000 \
     WEB_UPSTREAM=web:5173 \
+    TERMINAL_UPSTREAM=terminal-gateway:8080 \
     SPA_MODE=static \
     HTTPS_PORT=8443 \
     MODSEC_RULE_ENGINE=On \

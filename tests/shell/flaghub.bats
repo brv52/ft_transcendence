@@ -167,3 +167,71 @@ teardown() { rm -rf "$TMP"; }
   run creds
   [[ "$output" == *"a@b.c / s3cret"* ]]
 }
+
+@test "image_targets: single images, lab host images and the attackbox" {
+  FLAGHUB_ROOT="$TMP/root"
+  mkdir -p "$FLAGHUB_ROOT/challenges/web-one" "$FLAGHUB_ROOT/challenges/lab-x/hosts/web" \
+    "$FLAGHUB_ROOT/challenges/lab-x/hosts/db" "$FLAGHUB_ROOT/challenges/static-only" \
+    "$FLAGHUB_ROOT/challenges/lab-x/hosts/notes" "$FLAGHUB_ROOT/infra/attackbox"
+  touch "$FLAGHUB_ROOT/challenges/web-one/Dockerfile" \
+    "$FLAGHUB_ROOT/challenges/lab-x/hosts/web/Dockerfile" \
+    "$FLAGHUB_ROOT/challenges/lab-x/hosts/db/Dockerfile" \
+    "$FLAGHUB_ROOT/infra/attackbox/Dockerfile"
+  run image_targets
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 4 ]
+  [[ "$output" == *$'flaghub/chal-lab-x-db:latest\t'"$FLAGHUB_ROOT/challenges/lab-x/hosts/db"* ]]
+  [[ "$output" == *$'flaghub/chal-lab-x-web:latest\t'* ]]
+  [[ "$output" == *$'flaghub/chal-web-one:latest\t'"$FLAGHUB_ROOT/challenges/web-one"* ]]
+  [[ "$output" == *$'flaghub/attackbox:latest\t'"$FLAGHUB_ROOT/infra/attackbox"* ]]
+  [[ "$output" != *static-only* && "$output" != *notes* ]]
+}
+
+@test "image_targets on the real repository covers every challenge Dockerfile and the attackbox" {
+  FLAGHUB_ROOT="$ROOT"
+  run image_targets
+  expected=$(find "$ROOT/challenges" -name Dockerfile | wc -l)
+  [ "${#lines[@]}" -eq $((expected + 1)) ]
+  [[ "$output" == *flaghub/attackbox:latest* ]]
+}
+
+@test "sandbox_report: gVisor available or a degraded warning with an install hint" {
+  docker() { echo '{"io.containerd.runc.v2":{},"runc":{},"runsc":{"path":"/usr/bin/runsc"}}'; }
+  run sandbox_report
+  [[ "$output" == *"gVisor (runsc) available"* ]]
+  docker() { echo '{"runc":{}}'; }
+  run sandbox_report
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sandbox degraded"* ]]
+  [[ "$output" == *gvisor.dev* ]]
+}
+
+@test "kill_instances removes instances and attackboxes, disconnects networks before removing them" {
+  calls="$TMP/calls"
+  docker() {
+    echo "$*" >>"$calls"
+    case "$*" in
+      "ps -aq --filter label=flaghub.instance=true") echo c1 ;;
+      "ps -aq --filter label=flaghub.attackbox=true") echo abx1 ;;
+      "network ls -q --filter label=flaghub.instance=true") echo n1 ;;
+      "network ls -q --filter label=flaghub.terminal=true") echo term1 ;;
+      "network inspect"*term1) echo "gateway1 " ;;
+      "network inspect"*) echo "" ;;
+    esac
+  }
+  run kill_instances
+  [ "$status" -eq 0 ]
+  grep -qx "rm -f c1 abx1" "$calls"
+  grep -qx "network rm n1" "$calls"
+  # the gateway is disconnected from the terminal network before the network is removed
+  d=$(grep -n "network disconnect -f term1 gateway1" "$calls" | cut -d: -f1)
+  r=$(grep -n "network rm term1" "$calls" | cut -d: -f1)
+  [ -n "$d" ] && [ -n "$r" ] && [ "$d" -lt "$r" ]
+}
+
+@test "kill_instances is quiet when nothing runs" {
+  docker() { :; }
+  run kill_instances
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}

@@ -1,4 +1,4 @@
-# Test harness: real WAF config in front of a stub API (no app images needed).
+# Test harness: real WAF config in front of a stub API and terminal gateway (no app images needed).
 name: fhtest-waf
 services:
   init:
@@ -10,6 +10,10 @@ services:
     image: nginx:1.27-alpine
     volumes: [./stub-api.conf:/etc/nginx/conf.d/default.conf:ro]
     networks: [app]
+  terminal-gateway:
+    image: nginx:1.27-alpine
+    volumes: [./stub-terminal.conf:/etc/nginx/conf.d/default.conf:ro]
+    networks: [app]
   waf:
     build: { context: ../../.., dockerfile: infra/waf/Dockerfile, target: base }
     environment: { SERVER_NAME: localhost, HTTPS_PORT: '8443' }
@@ -19,6 +23,7 @@ services:
     depends_on:
       init: { condition: service_completed_successfully }
       api: { condition: service_started }
+      terminal-gateway: { condition: service_started }
 networks:
   edge: {}
   app: { internal: true }
