@@ -2,14 +2,15 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, join, sep } from 'node:path';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { ChallengeManifest, challengeImageName } from '@flaghub/shared';
-import type { File as FileRow, Prisma } from '@prisma/client';
+import { type NormalizedManifest, parseChallengeManifest } from '@flaghub/shared';
+import type { File as FileRow } from '@prisma/client';
 import { parse as parseYaml } from 'yaml';
 import { AuditService } from '../audit/audit.service';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/config.schema';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { deployColumns, flagRowData } from './challenge-flags';
 import { FlagService, isValidFlagRegex } from './flag.service';
 
 export const MANIFEST = 'challenge.yml';
@@ -42,7 +43,8 @@ interface ResolvedFile {
 }
 
 /**
- * Challenge-as-code importer (§16.1). Each `<dir>/<slug>/challenge.yml` is validated with zod,
+ * Challenge-as-code importer (§16.1). Each `<dir>/<slug>/challenge.yml` (schema 1 or 2) is
+ * validated with zod and normalized to flags + deployment,
  * upserted by slug (static flags hashed, never stored plain), hints synced by position (keeping
  * unlocks of unchanged hints) and attachments synced by name + sha256 through the upload
  * validation pipeline. One broken challenge never blocks the others: it is reported in `errors`.
@@ -102,7 +104,7 @@ export class ChallengeImportService {
   }
 
   /** Reads and validates a manifest; the directory name must equal the slug. */
-  async readManifest(chDir: string, dirName: string): Promise<ChallengeManifest> {
+  async readManifest(chDir: string, dirName: string): Promise<NormalizedManifest> {
     const path = join(chDir, MANIFEST);
     if ((await stat(path)).size > MANIFEST_MAX_BYTES)
       throw new ManifestError(`${MANIFEST} is too large`);
@@ -113,7 +115,7 @@ export class ChallengeImportService {
     } catch (err) {
       throw new ManifestError(`Invalid YAML: ${(err as Error).message.split('\n')[0]}`);
     }
-    const parsed = ChallengeManifest.safeParse(raw);
+    const parsed = parseChallengeManifest(raw);
     if (!parsed.success) {
       const first = parsed.error.issues[0]!;
       throw new ManifestError(`${first.path.join('.') || '(root)'}: ${first.message}`);
@@ -121,8 +123,17 @@ export class ChallengeImportService {
     const m = parsed.data;
     if (m.slug !== dirName)
       throw new ManifestError(`slug "${m.slug}" must match the directory name`);
-    if (m.flag.type === 'REGEX' && !isValidFlagRegex(m.flag.regex)) {
-      throw new ManifestError('flag.regex: unsupported by RE2 (no backreferences or lookaround)');
+    for (const f of m.flags) {
+      if (f.type === 'REGEX' && !isValidFlagRegex(f.regex ?? '')) {
+        const where = m.schema === 1 ? 'flag.regex' : `flags.${f.name}.regex`;
+        throw new ManifestError(`${where}: unsupported by RE2 (no backreferences or lookaround)`);
+      }
+    }
+    if (m.checker) {
+      const root = await realpath(chDir);
+      const real = await realpath(join(chDir, m.checker)).catch(() => null);
+      if (!real || !real.startsWith(root + sep) || !(await stat(real)).isFile())
+        throw new ManifestError(`checker: ${m.checker} not found in the challenge directory`);
     }
     return m;
   }
@@ -177,6 +188,7 @@ export class ChallengeImportService {
       include: {
         hints: { orderBy: [{ order: 'asc' }, { id: 'asc' }] },
         files: { include: { file: true } },
+        flags: { include: { _count: { select: { solves: true } } } },
       },
     });
     if (existing && opts.mode === 'create-only') return 'skipped';
@@ -185,41 +197,44 @@ export class ChallengeImportService {
     if (!category) throw new ManifestError(`category "${m.category}" does not exist`);
     const files = await this.resolveFiles(chDir, m.files);
     const authorId = await this.authorId(m.author);
-    const hasInstance = m.instance.type !== 'NONE';
+    const flagRows = m.flags.map((f) => flagRowData(f, this.flags));
+    const removed = (existing?.flags ?? []).filter((f) => !flagRows.some((r) => r.name === f.name));
+    const locked = removed.find((f) => f._count.solves > 0);
+    if (locked) throw new ManifestError(`flags: "${locked.name}" has solves and cannot be removed`);
 
     const data = {
       title: m.title,
       description: m.description,
       categoryId: category.id,
       difficulty: m.difficulty,
-      scoringType: m.scoring.type,
-      initialValue: m.scoring.initial,
-      minimumValue:
-        m.scoring.type === 'STATIC' ? m.scoring.initial : (m.scoring.minimum ?? m.scoring.initial),
-      decay: m.scoring.decay,
-      flagType: m.flag.type,
-      flagHash: m.flag.type === 'STATIC' ? this.flags.hashStatic(m.flag.value) : null,
-      flagRegex: m.flag.type === 'REGEX' ? m.flag.regex : null,
-      flagPrefix: m.flag.prefix ?? 'FLAG',
-      instanceType: m.instance.type,
-      imageName: hasInstance ? challengeImageName(m.slug) : null,
-      internalPort: hasInstance ? (m.instance.port ?? null) : null,
-      instanceTtlSec: hasInstance ? (m.instance.ttl ?? null) : null,
-      readonlyRootfs: m.instance.readonlyRootfs,
-    } satisfies Prisma.ChallengeUncheckedUpdateInput;
+      flagPrefix: m.flagPrefix,
+      ...deployColumns(m.deploy),
+    };
 
     // The imported state applies on creation only: a re-sync never un-publishes or re-publishes.
-    const challenge = existing
-      ? await this.prisma.challenge.update({ where: { id: existing.id }, data })
-      : await this.prisma.challenge.create({
-          data: {
-            ...data,
-            slug: m.slug,
-            authorId,
-            state: m.state,
-            publishedAt: m.state === 'PUBLISHED' ? new Date() : null,
-          },
+    const challenge = await this.prisma.$transaction(async (tx) => {
+      const c = existing
+        ? await tx.challenge.update({ where: { id: existing.id }, data })
+        : await tx.challenge.create({
+            data: {
+              ...data,
+              slug: m.slug,
+              authorId,
+              state: m.state,
+              publishedAt: m.state === 'PUBLISHED' ? new Date() : null,
+            },
+          });
+      // Flags are matched by name, so solves survive a re-sync.
+      await tx.challengeFlag.deleteMany({ where: { id: { in: removed.map((f) => f.id) } } });
+      for (const row of flagRows) {
+        await tx.challengeFlag.upsert({
+          where: { challengeId_name: { challengeId: c.id, name: row.name } },
+          create: { ...row, challengeId: c.id },
+          update: row,
         });
+      }
+      return c;
+    });
 
     await this.syncHints(challenge.id, existing?.hints ?? [], m.hints);
     await this.syncFiles(challenge.id, existing?.files.map((f) => f.file) ?? [], files, authorId);

@@ -1,15 +1,23 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import { DEFAULT_FLAG_NAME } from '@flaghub/shared';
 import { RE2 } from 're2-wasm';
 import { APP_SECRETS, type AppSecrets } from '../secrets/secrets.types';
 
-export interface FlagConfig {
+/** The challenge fields dynamic flags derive from. */
+export interface FlagChallenge {
   id: string;
   slug: string;
-  flagType: 'STATIC' | 'REGEX' | 'DYNAMIC';
-  flagHash: string | null;
-  flagRegex: string | null;
   flagPrefix: string;
+}
+
+/** One ChallengeFlag row, as far as validation is concerned. */
+export interface FlagRule {
+  name: string;
+  type: 'STATIC' | 'REGEX' | 'DYNAMIC';
+  hash: string | null;
+  regex: string | null;
+  envVar?: string | null;
 }
 
 const MAX_FLAG = 256;
@@ -35,9 +43,12 @@ export function isValidFlagRegex(source: string): boolean {
   }
 }
 
+const slugPart = (slug: string) => slug.replace(/-/g, '_');
+
 /**
- * Flag validation (§12.2). Static flags are stored as HMAC-SHA256 with the Vault key, dynamic flags
- * are derived per (challenge, team) so a leaked flag identifies its owner team.
+ * Flag validation (§12.2). Static flags are stored as HMAC-SHA256 with the Vault key; dynamic flags
+ * are derived per (challenge, flag, team) so a leaked flag identifies its owner team. The flag
+ * named `flag` keeps the v1 derivation, so single-flag challenges are unchanged by v2.
  */
 @Injectable()
 export class FlagService {
@@ -52,50 +63,82 @@ export class FlagService {
     return this.hmac(flag.trim());
   }
 
-  dynamicFlag(ch: Pick<FlagConfig, 'id' | 'slug' | 'flagPrefix'>, teamId: string): string {
+  dynamicFlag(ch: FlagChallenge, flagName: string, teamId: string): string {
+    const legacy = flagName === DEFAULT_FLAG_NAME;
     const tag = createHmac('sha256', this.secrets.flagHmacKey)
-      .update(`${ch.id}:${teamId}`)
+      .update(legacy ? `${ch.id}:${teamId}` : `${ch.id}:${flagName}:${teamId}`)
       .digest('base64url')
       .slice(0, 24);
-    return `${ch.flagPrefix}{${ch.slug.replace(/-/g, '_')}_${tag}}`;
+    const head = legacy ? slugPart(ch.slug) : `${slugPart(ch.slug)}_${flagName}`;
+    return `${ch.flagPrefix}{${head}_${tag}}`;
   }
 
-  check(ch: FlagConfig, submitted: string, teamId: string): boolean {
-    const flag = submitted.trim();
-    if (!flag || flag.length > MAX_FLAG) return false;
-    switch (ch.flagType) {
+  /** Environment of a deployment: every dynamic flag under its env var (§13.4). */
+  flagEnv(ch: FlagChallenge, flags: readonly FlagRule[], teamId: string): Record<string, string> {
+    const env: Record<string, string> = {};
+    for (const f of flags) {
+      if (f.type === 'DYNAMIC' && f.envVar) env[f.envVar] = this.dynamicFlag(ch, f.name, teamId);
+    }
+    return env;
+  }
+
+  matches(ch: FlagChallenge, flag: FlagRule, submitted: string, teamId: string): boolean {
+    const value = submitted.trim();
+    if (!value || value.length > MAX_FLAG) return false;
+    switch (flag.type) {
       case 'STATIC':
-        return !!ch.flagHash && safeEqual(this.hmac(flag), ch.flagHash);
+        return !!flag.hash && safeEqual(this.hmac(value), flag.hash);
       case 'REGEX':
-        if (!ch.flagRegex) return false;
+        if (!flag.regex) return false;
         try {
-          return compileFlagRegex(ch.flagRegex).test(flag);
+          return compileFlagRegex(flag.regex).test(value);
         } catch {
           return false;
         }
       case 'DYNAMIC':
-        return safeEqual(flag, this.dynamicFlag(ch, teamId));
+        return safeEqual(value, this.dynamicFlag(ch, flag.name, teamId));
       default:
         return false;
     }
   }
 
-  /** True if a wrong submission has the shape of this challenge's dynamic flags. */
-  looksLikeDynamicFlag(ch: Pick<FlagConfig, 'slug' | 'flagPrefix'>, submitted: string): boolean {
-    const flag = submitted.trim();
-    const head = `${ch.flagPrefix}{${ch.slug.replace(/-/g, '_')}_`;
-    return flag.startsWith(head) && flag.endsWith('}') && flag.length === head.length + 25;
+  /**
+   * The first flag (in the given order) the value matches. Every candidate is checked, so the time
+   * taken does not depend on which flag matched.
+   */
+  firstMatch<T extends FlagRule>(
+    ch: FlagChallenge,
+    flags: readonly T[],
+    submitted: string,
+    teamId: string,
+  ): T | null {
+    let found: T | null = null;
+    for (const f of flags) {
+      if (this.matches(ch, f, submitted, teamId) && !found) found = f;
+    }
+    return found;
+  }
+
+  /** True if a wrong submission has the shape of this flag's dynamic values. */
+  looksLikeDynamicFlag(ch: FlagChallenge, flagName: string, submitted: string): boolean {
+    const value = submitted.trim();
+    const head =
+      flagName === DEFAULT_FLAG_NAME
+        ? `${ch.flagPrefix}{${slugPart(ch.slug)}_`
+        : `${ch.flagPrefix}{${slugPart(ch.slug)}_${flagName}_`;
+    return value.startsWith(head) && value.endsWith('}') && value.length === head.length + 25;
   }
 
   /** Returns the team whose dynamic flag this is, among candidate teams (bounded set). */
   ownerOfDynamicFlag(
-    ch: Pick<FlagConfig, 'id' | 'slug' | 'flagPrefix'>,
+    ch: FlagChallenge,
+    flagName: string,
     submitted: string,
     candidateTeamIds: string[],
   ): string | null {
-    const flag = submitted.trim();
+    const value = submitted.trim();
     for (const teamId of candidateTeamIds) {
-      if (safeEqual(flag, this.dynamicFlag(ch, teamId))) return teamId;
+      if (safeEqual(value, this.dynamicFlag(ch, flagName, teamId))) return teamId;
     }
     return null;
   }

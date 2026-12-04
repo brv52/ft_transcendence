@@ -53,10 +53,11 @@ export class ScoringService implements OnModuleDestroy {
   async load(cutoff: Date | null): Promise<BoardInput> {
     const at = cutoff ? { lte: cutoff } : undefined;
     const [challenges, solves, unlocks, teams] = await Promise.all([
-      this.prisma.challenge.findMany({
-        where: { state: { in: [...SCORED_STATES] } },
+      this.prisma.challengeFlag.findMany({
+        where: { challenge: { state: { in: [...SCORED_STATES] } } },
         select: {
           id: true,
+          challengeId: true,
           scoringType: true,
           initialValue: true,
           minimumValue: true,
@@ -66,6 +67,7 @@ export class ScoringService implements OnModuleDestroy {
       this.prisma.solve.findMany({
         where: { createdAt: at, challenge: { state: { in: [...SCORED_STATES] } } },
         select: {
+          challengeFlagId: true,
           challengeId: true,
           teamId: true,
           createdAt: true,
@@ -81,8 +83,9 @@ export class ScoringService implements OnModuleDestroy {
       }),
     ]);
     return {
-      challenges,
+      flags: challenges,
       solves: solves.map((s) => ({
+        flagId: s.challengeFlagId,
         challengeId: s.challengeId,
         teamId: s.teamId,
         createdAt: s.createdAt,
@@ -155,7 +158,10 @@ export class ScoringService implements OnModuleDestroy {
     });
   }
 
-  /** Per-challenge {solves, value}; `live` for scoring a new solve, public cutoff for display. */
+  /**
+   * Per challenge {solves (completions), value (Σ flags), flags (per-flag {solves, value})}; `live`
+   * bypasses the freeze, the public cutoff is for display.
+   */
   async challengeStats(live: boolean) {
     const cutoff = live ? null : await this.ctf.publicCutoff();
     return challengeStats(await this.load(cutoff));

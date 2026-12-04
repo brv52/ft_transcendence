@@ -13,14 +13,25 @@ export interface SolveFacts {
   instanceStartedAt: Date | null;
   categoryCode: string;
   categoryPublished: number;
+  /** Published challenges of the category the team completed (every flag). */
   categorySolvedByTeam: number;
+  /** Name of the captured flag (`flag` for single-flag challenges). */
+  flagName: string;
+  flagCount: number;
+  /** This solve completed the challenge for the team. */
+  completed: boolean;
+  isLab: boolean;
 }
 
 export const SPEEDRUN_WINDOW_MS = 10 * 60_000;
 /** NIGHT_OWL window, server-local hours: [start, end). */
 export const NIGHT_OWL_HOURS = [2, 5] as const;
 
-/** Achievement codes a solve qualifies for (§12.4); the service drops ones already unlocked. */
+/**
+ * Achievement codes a solve qualifies for (§12.4); the service drops ones already unlocked.
+ * `personalSolves` counts distinct challenges; NO_HINTS, SPEEDRUN and CATEGORY_MASTER need the
+ * challenge completed (for a single-flag challenge, every solve completes it).
+ */
 export function solveAchievementCodes(f: SolveFacts): string[] {
   const codes: string[] = [];
   if (f.personalSolves >= 1) codes.push('FIRST_SOLVE');
@@ -29,6 +40,11 @@ export function solveAchievementCodes(f: SolveFacts): string[] {
   if (f.personalSolves >= 20) codes.push('TWENTY_SOLVES');
   const hour = f.solvedAt.getHours();
   if (hour >= NIGHT_OWL_HOURS[0] && hour < NIGHT_OWL_HOURS[1]) codes.push('NIGHT_OWL');
+  if (f.flagName === 'user') codes.push('USER_OWN');
+  if (f.flagName === 'root') codes.push('ROOT_OWN');
+  if (!f.completed) return codes;
+  if (f.flagCount > 1) codes.push('FULL_PWN');
+  if (f.isLab) codes.push('PIVOT');
   if ((f.difficulty === 'HARD' || f.difficulty === 'INSANE') && f.teamHintUnlocks === 0)
     codes.push('NO_HINTS');
   if (f.instanceStartedAt) {

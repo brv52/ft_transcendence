@@ -8,7 +8,9 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { solveAchievementCodes } from './criteria';
 
 export type AchievementTrigger =
-  { kind: 'solve'; challengeId: string } | { kind: 'team_join' } | { kind: 'twofa_enable' };
+  | { kind: 'solve'; challengeId: string; flagName?: string }
+  | { kind: 'team_join' }
+  | { kind: 'twofa_enable' };
 
 /**
  * `evaluate(userId, trigger)` (§12.4), called after a solve, a team join and enabling 2FA. Each
@@ -44,7 +46,7 @@ export class AchievementsService {
     if (!user || user.role === 'ADMIN') return [];
     const codes =
       trigger.kind === 'solve'
-        ? await this.solveCodes(userId, trigger.challengeId)
+        ? await this.solveCodes(userId, trigger.challengeId, trigger.flagName)
         : trigger.kind === 'team_join'
           ? ['TEAM_PLAYER']
           : ['SECURE'];
@@ -94,31 +96,54 @@ export class AchievementsService {
     return unlocked.map(({ a }) => a.code);
   }
 
-  private async solveCodes(userId: string, challengeId: string): Promise<string[]> {
+  private async solveCodes(
+    userId: string,
+    challengeId: string,
+    flagName?: string,
+  ): Promise<string[]> {
     const solve = await this.prisma.solve.findFirst({
-      where: { challengeId, userId },
-      include: { challenge: { include: { category: true } } },
+      where: { challengeId, userId, ...(flagName ? { challengeFlag: { name: flagName } } : {}) },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        challengeFlag: { select: { name: true } },
+        challenge: {
+          include: { category: true, _count: { select: { flags: true } } },
+        },
+      },
     });
     if (!solve) return [];
     const { teamId, challenge } = solve;
-    const [personalSolves, teamHintUnlocks, instance, categoryPublished, categorySolvedByTeam] =
-      await Promise.all([
-        this.prisma.solve.count({ where: { userId } }),
-        this.prisma.hintUnlock.count({ where: { teamId, hint: { challengeId } } }),
-        this.prisma.instance.findFirst({
-          where: { teamId, challengeId, createdAt: { lte: solve.createdAt } },
-          orderBy: { createdAt: 'desc' },
-          select: { createdAt: true },
-        }),
-        this.prisma.challenge.count({
-          where: { categoryId: challenge.categoryId, state: 'PUBLISHED' },
-        }),
-        this.prisma.solve.count({
-          where: { teamId, challenge: { categoryId: challenge.categoryId, state: 'PUBLISHED' } },
-        }),
-      ]);
+    const [
+      personalChallenges,
+      teamHintUnlocks,
+      instance,
+      categoryPublished,
+      categorySolvedByTeam,
+      teamHolds,
+    ] = await Promise.all([
+      this.prisma.solve.findMany({
+        where: { userId },
+        distinct: ['challengeId'],
+        select: { challengeId: true },
+      }),
+      this.prisma.hintUnlock.count({ where: { teamId, hint: { challengeId } } }),
+      this.prisma.instance.findFirst({
+        where: { teamId, challengeId, createdAt: { lte: solve.createdAt } },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      }),
+      this.prisma.challenge.count({
+        where: { categoryId: challenge.categoryId, state: 'PUBLISHED' },
+      }),
+      this.prisma.challengeCompletion.count({
+        where: { teamId, challenge: { categoryId: challenge.categoryId, state: 'PUBLISHED' } },
+      }),
+      this.prisma.solve.count({
+        where: { teamId, challengeId, createdAt: { lte: solve.createdAt } },
+      }),
+    ]);
     return solveAchievementCodes({
-      personalSolves,
+      personalSolves: personalChallenges.length,
       firstBlood: solve.firstBlood,
       solvedAt: solve.createdAt,
       difficulty: challenge.difficulty,
@@ -127,6 +152,10 @@ export class AchievementsService {
       categoryCode: categoryMasterAchievement(challenge.category).code,
       categoryPublished,
       categorySolvedByTeam,
+      flagName: solve.challengeFlag.name,
+      flagCount: challenge._count.flags,
+      completed: teamHolds >= challenge._count.flags,
+      isLab: challenge.deployKind === 'LAB',
     });
   }
 }

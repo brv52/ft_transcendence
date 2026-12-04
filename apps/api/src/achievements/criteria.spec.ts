@@ -11,6 +11,10 @@ const base: SolveFacts = {
   categoryCode: 'CATEGORY_MASTER_WEB',
   categoryPublished: 5,
   categorySolvedByTeam: 2,
+  flagName: 'flag',
+  flagCount: 1,
+  completed: true,
+  isLab: false,
 };
 const codes = (over: Partial<SolveFacts>) => solveAchievementCodes({ ...base, ...over });
 
@@ -93,5 +97,35 @@ describe('solveAchievementCodes (§12.4)', () => {
       'SPEEDRUN',
       'CATEGORY_MASTER_WEB',
     ]);
+  });
+
+  it('awards the machine and lab achievements (v2)', () => {
+    expect(codes({ flagName: 'user', flagCount: 2, completed: false })).toContain('USER_OWN');
+    expect(codes({ flagName: 'user', flagCount: 2, completed: false })).not.toContain('FULL_PWN');
+    expect(codes({ flagName: 'root', flagCount: 2 })).toEqual(
+      expect.arrayContaining(['ROOT_OWN', 'FULL_PWN']),
+    );
+    expect(codes({ flagCount: 3, isLab: true })).toEqual(
+      expect.arrayContaining(['FULL_PWN', 'PIVOT']),
+    );
+    expect(codes({ isLab: true, completed: false })).not.toContain('PIVOT');
+    // A single-flag challenge is never a "full pwn".
+    expect(codes({})).not.toContain('FULL_PWN');
+  });
+
+  it('completion-only achievements wait for the last flag', () => {
+    const partial = codes({
+      completed: false,
+      flagCount: 2,
+      difficulty: 'HARD',
+      teamHintUnlocks: 0,
+      categoryPublished: 3,
+      categorySolvedByTeam: 3,
+      instanceStartedAt: new Date(base.solvedAt.getTime() - 60_000),
+    });
+    expect(partial).not.toEqual(expect.arrayContaining(['NO_HINTS']));
+    expect(partial).not.toContain('SPEEDRUN');
+    expect(partial).not.toContain(base.categoryCode);
+    expect(partial).toContain('FIRST_SOLVE');
   });
 });

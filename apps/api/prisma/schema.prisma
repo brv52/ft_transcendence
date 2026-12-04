@@ -54,10 +54,30 @@ enum FlagType {
   DYNAMIC
 }
 
-enum InstanceType {
+enum DeployKind {
   NONE
-  HTTP
-  TCP
+  SINGLE
+  LAB
+}
+
+enum SecurityProfile {
+  STRICT
+  MACHINE
+}
+
+enum AttackboxStatus {
+  STARTING
+  RUNNING
+  STOPPING
+  STOPPED
+  FAILED
+}
+
+enum CheckStatus {
+  RUNNING
+  PASSED
+  FAILED
+  ERROR
 }
 
 enum InstanceStatus {
@@ -113,8 +133,8 @@ model User {
   refreshTokens    RefreshToken[]
   recoveryCodes    RecoveryCode[]
   membership       TeamMember?
-  invitesReceived  TeamInvite[]      @relation("InvitedUser")
-  invitesSent      TeamInvite[]      @relation("InvitedBy")
+  invitesReceived  TeamInvite[]          @relation("InvitedUser")
+  invitesSent      TeamInvite[]          @relation("InvitedBy")
   authored         Challenge[]
   submissions      Submission[]
   solves           Solve[]
@@ -122,9 +142,12 @@ model User {
   achievements     UserAchievement[]
   xpEvents         XpEvent[]
   notifications    Notification[]
-  files            File[]            @relation("FileOwner")
+  files            File[]                @relation("FileOwner")
   auditLogs        AuditLog[]
   instancesStarted Instance[]
+  completions      ChallengeCompletion[]
+  attackboxes      Attackbox[]
+  checksRequested  ChallengeCheck[]
 
   @@index([role])
   @@index([xp])
@@ -173,8 +196,10 @@ model Team {
   solves                 Solve[]
   instances              Instance[]
   hintUnlocks            HintUnlock[]
-  shareAlertsAsOwner     FlagShareAlert[] @relation("OwnerTeam")
-  shareAlertsAsSubmitter FlagShareAlert[] @relation("SubmitterTeam")
+  shareAlertsAsOwner     FlagShareAlert[]      @relation("OwnerTeam")
+  shareAlertsAsSubmitter FlagShareAlert[]      @relation("SubmitterTeam")
+  completions            ChallengeCompletion[]
+  attackboxes            Attackbox[]
 }
 
 model TeamMember {
@@ -214,33 +239,30 @@ model Category {
 }
 
 model Challenge {
-  id             String         @id @default(uuid()) @db.Uuid
-  slug           String         @unique
-  title          String         @db.VarChar(120)
-  description    String // markdown, ≤ 20000
-  categoryId     String         @db.Uuid
-  category       Category       @relation(fields: [categoryId], references: [id])
-  difficulty     Difficulty
-  authorId       String?        @db.Uuid
-  author         User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  state          ChallengeState @default(DRAFT)
-  scoringType    ScoringType    @default(DYNAMIC)
-  initialValue   Int            @default(500)
-  minimumValue   Int            @default(100)
-  decay          Int            @default(20) // solves until reaching minimum
-  flagType       FlagType
-  flagHash       String? // STATIC: HMAC-SHA256(hmac_key, flag) hex
-  flagRegex      String? // REGEX
-  flagPrefix     String         @default("FLAG")
-  instanceType   InstanceType   @default(NONE)
-  imageName      String? // flaghub/chal-<slug>:latest
-  internalPort   Int?
-  instanceTtlSec Int?
-  readonlyRootfs Boolean        @default(false)
-  sourceDir      String? // if imported from challenges/
-  publishedAt    DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id               String          @id @default(uuid()) @db.Uuid
+  slug             String          @unique
+  title            String          @db.VarChar(120)
+  description      String // markdown, ≤ 20000
+  categoryId       String          @db.Uuid
+  category         Category        @relation(fields: [categoryId], references: [id])
+  difficulty       Difficulty
+  authorId         String?         @db.Uuid
+  author           User?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  state            ChallengeState  @default(DRAFT)
+  flagPrefix       String          @default("FLAG")
+  /// v2 deployment (§13): NONE, SINGLE (one host) or LAB; the full spec is in deploySpec.
+  deployKind       DeployKind      @default(NONE)
+  /// MACHINE if any host runs the machine profile (only admins publish).
+  security         SecurityProfile @default(STRICT)
+  attackboxEnabled Boolean         @default(false)
+  ttlSec           Int?
+  /// NormalizedDeploy (packages/shared/src/schemas/deploy.ts)
+  deploySpec       Json?
+  readonlyRootfs   Boolean         @default(false)
+  sourceDir        String? // if imported from challenges/
+  publishedAt      DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
   hints       Hint[]
   files       ChallengeFile[]
@@ -248,6 +270,9 @@ model Challenge {
   solves      Solve[]
   instances   Instance[]
   shareAlerts FlagShareAlert[]
+  flags       ChallengeFlag[]
+  completions ChallengeCompletion[]
+  checks      ChallengeCheck[]
 
   @@index([state, categoryId])
   @@index([authorId])
@@ -307,57 +332,68 @@ model ChallengeFile {
 }
 
 model Submission {
-  id          String          @id @default(uuid()) @db.Uuid
-  challengeId String          @db.Uuid
-  teamId      String          @db.Uuid
-  userId      String          @db.Uuid
-  valueHash   String // HMAC of the submitted value (never stored raw)
-  correct     Boolean
-  ip          String?         @db.VarChar(64)
-  createdAt   DateTime        @default(now())
-  challenge   Challenge       @relation(fields: [challengeId], references: [id], onDelete: Cascade)
-  team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  shareAlert  FlagShareAlert?
+  id              String          @id @default(uuid()) @db.Uuid
+  challengeId     String          @db.Uuid
+  teamId          String          @db.Uuid
+  userId          String          @db.Uuid
+  valueHash       String // HMAC of the submitted value (never stored raw)
+  correct         Boolean
+  /// The flag that matched (correct) or whose foreign dynamic value was submitted (flag share).
+  challengeFlagId String?         @db.Uuid
+  challengeFlag   ChallengeFlag?  @relation(fields: [challengeFlagId], references: [id], onDelete: SetNull)
+  ip              String?         @db.VarChar(64)
+  createdAt       DateTime        @default(now())
+  challenge       Challenge       @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  team            Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shareAlert      FlagShareAlert?
 
   @@index([challengeId, teamId, createdAt])
   @@index([createdAt])
 }
 
+/// One captured flag of a challenge by a team (§12.3).
 model Solve {
-  id          String    @id @default(uuid()) @db.Uuid
-  challengeId String    @db.Uuid
-  teamId      String    @db.Uuid
-  userId      String    @db.Uuid
-  firstBlood  Boolean   @default(false)
-  createdAt   DateTime  @default(now())
-  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
-  team        Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id              String        @id @default(uuid()) @db.Uuid
+  /// Denormalized from the flag, for per-challenge queries.
+  challengeId     String        @db.Uuid
+  challengeFlagId String        @db.Uuid
+  teamId          String        @db.Uuid
+  userId          String        @db.Uuid
+  firstBlood      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  challenge       Challenge     @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  challengeFlag   ChallengeFlag @relation(fields: [challengeFlagId], references: [id], onDelete: Cascade)
+  team            Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([challengeId, teamId])
+  @@unique([challengeFlagId, teamId])
+  @@index([challengeId, teamId])
   @@index([teamId, createdAt])
   @@index([userId])
 }
 
 model Instance {
-  id          String         @id @default(uuid()) @db.Uuid
-  challengeId String         @db.Uuid
-  teamId      String         @db.Uuid
-  startedById String         @db.Uuid
-  status      InstanceStatus @default(STARTING)
-  containerId String?
-  networkId   String?
-  hostPort    Int?
+  id          String              @id @default(uuid()) @db.Uuid
+  challengeId String              @db.Uuid
+  teamId      String              @db.Uuid
+  startedById String              @db.Uuid
+  status      InstanceStatus      @default(STARTING)
+  kind        DeployKind          @default(SINGLE)
+  /// [{hostName, port, internalPort, protocol, label, user?}] — published ports, set when RUNNING.
+  endpoints   Json                @default("[]")
+  /// Docker network ids
+  networks    String[]            @default([])
   error       String?
   expiresAt   DateTime
-  createdAt   DateTime       @default(now())
+  createdAt   DateTime            @default(now())
   /// Last status change; the sweep uses it to detect STARTING/STOPPING rows stuck without a result.
-  updatedAt   DateTime       @default(now()) @updatedAt
+  updatedAt   DateTime            @default(now()) @updatedAt
   stoppedAt   DateTime?
-  challenge   Challenge      @relation(fields: [challengeId], references: [id], onDelete: Cascade)
-  team        Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  startedBy   User           @relation(fields: [startedById], references: [id], onDelete: Cascade)
+  challenge   Challenge           @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  team        Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  startedBy   User                @relation(fields: [startedById], references: [id], onDelete: Cascade)
+  containers  InstanceContainer[]
   // + raw SQL in the init migration: partial unique index "instance_active_unique"
   //   on (challengeId, teamId) WHERE status IN ('STARTING','RUNNING').
 
@@ -366,17 +402,19 @@ model Instance {
 }
 
 model FlagShareAlert {
-  id              String     @id @default(uuid()) @db.Uuid
-  challengeId     String     @db.Uuid
-  submissionId    String     @unique @db.Uuid
-  ownerTeamId     String     @db.Uuid
-  submitterTeamId String     @db.Uuid
+  id              String         @id @default(uuid()) @db.Uuid
+  challengeId     String         @db.Uuid
+  challengeFlagId String?        @db.Uuid
+  challengeFlag   ChallengeFlag? @relation(fields: [challengeFlagId], references: [id], onDelete: SetNull)
+  submissionId    String         @unique @db.Uuid
+  ownerTeamId     String         @db.Uuid
+  submitterTeamId String         @db.Uuid
   resolvedAt      DateTime?
-  createdAt       DateTime   @default(now())
-  challenge       Challenge  @relation(fields: [challengeId], references: [id], onDelete: Cascade)
-  submission      Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
-  ownerTeam       Team       @relation("OwnerTeam", fields: [ownerTeamId], references: [id], onDelete: Cascade)
-  submitterTeam   Team       @relation("SubmitterTeam", fields: [submitterTeamId], references: [id], onDelete: Cascade)
+  createdAt       DateTime       @default(now())
+  challenge       Challenge      @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  submission      Submission     @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  ownerTeam       Team           @relation("OwnerTeam", fields: [ownerTeamId], references: [id], onDelete: Cascade)
+  submitterTeam   Team           @relation("SubmitterTeam", fields: [submitterTeamId], references: [id], onDelete: Cascade)
 
   @@index([resolvedAt, createdAt])
 }
@@ -458,4 +496,103 @@ model CtfConfig {
   registrationOpen Boolean   @default(true)
   maxTeamSize      Int       @default(5)
   updatedAt        DateTime  @updatedAt
+}
+
+/// One flag of a challenge (§8, §12.2). A v1 challenge has exactly one, named "flag".
+model ChallengeFlag {
+  id           String      @id @default(uuid()) @db.Uuid
+  challengeId  String      @db.Uuid
+  challenge    Challenge   @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  name         String      @db.VarChar(32)
+  label        String      @db.VarChar(64)
+  order        Int         @default(0)
+  type         FlagType
+  /// STATIC: HMAC-SHA256(hmac_key, flag) hex, never returned
+  hash         String?
+  /// REGEX (RE2)
+  regex        String?
+  /// DYNAMIC: environment variable injected into every host
+  envVar       String?     @db.VarChar(64)
+  scoringType  ScoringType @default(DYNAMIC)
+  initialValue Int         @default(500)
+  minimumValue Int         @default(100)
+  decay        Int         @default(20)
+  createdAt    DateTime    @default(now())
+
+  solves      Solve[]
+  submissions Submission[]
+  shareAlerts FlagShareAlert[]
+
+  @@unique([challengeId, name])
+}
+
+/// A team captured every flag of a challenge ("full pwn"); first blood per challenge.
+model ChallengeCompletion {
+  id          String    @id @default(uuid()) @db.Uuid
+  challengeId String    @db.Uuid
+  teamId      String    @db.Uuid
+  /// Who submitted the last missing flag.
+  userId      String    @db.Uuid
+  firstBlood  Boolean   @default(false)
+  completedAt DateTime  @default(now())
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  team        Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, teamId])
+  @@index([teamId])
+}
+
+/// One container of an instance (a lab has several).
+model InstanceContainer {
+  id          String   @id @default(uuid()) @db.Uuid
+  instanceId  String   @db.Uuid
+  instance    Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  hostName    String   @db.VarChar(32)
+  containerId String
+  createdAt   DateTime @default(now())
+
+  @@unique([instanceId, hostName])
+}
+
+/// Per-team attacker container with a browser terminal (§13.7).
+model Attackbox {
+  id           String          @id @default(uuid()) @db.Uuid
+  teamId       String          @db.Uuid
+  startedById  String          @db.Uuid
+  status       AttackboxStatus @default(STARTING)
+  containerId  String?
+  /// [{network, ip, instanceId?, net?}]
+  ips          Json            @default("[]")
+  error        String?
+  expiresAt    DateTime
+  lastActiveAt DateTime        @default(now())
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @default(now()) @updatedAt
+  stoppedAt    DateTime?
+  team         Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  startedBy    User            @relation(fields: [startedById], references: [id], onDelete: Cascade)
+  // + raw SQL: partial unique index "attackbox_active_unique" on (teamId)
+  //   WHERE status IN ('STARTING','RUNNING').
+
+  @@index([teamId, status])
+  @@index([status, expiresAt])
+}
+
+/// One run of a challenge's solvability checker (§13.9).
+model ChallengeCheck {
+  id            String      @id @default(uuid()) @db.Uuid
+  challengeId   String      @db.Uuid
+  requestedById String?     @db.Uuid
+  status        CheckStatus @default(RUNNING)
+  /// stdout + stderr, truncated to 64 KB
+  output        String      @default("")
+  exitCode      Int?
+  durationMs    Int?
+  createdAt     DateTime    @default(now())
+  finishedAt    DateTime?
+  challenge     Challenge   @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  requestedBy   User?       @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([challengeId, createdAt])
 }

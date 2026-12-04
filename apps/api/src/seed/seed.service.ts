@@ -8,6 +8,7 @@ import {
   solveXp,
 } from '@flaghub/shared';
 import { ChallengeImportService } from '../challenges/challenge-import.service';
+import { FLAG_ORDER } from '../challenges/challenge-flags';
 import { FlagService } from '../challenges/flag.service';
 import { PasswordService } from '../auth/password.service';
 import { APP_CONFIG } from '../config/config.module';
@@ -174,7 +175,8 @@ export class SeedService {
    */
   async seedDemoSolves(now = Date.now()): Promise<number> {
     const plan = [...DEMO_SOLVES].sort((a, b) => b.hoursAgo - a.hoursAgo);
-    const solvesPerChallenge = new Map<string, number>();
+    const solvesPerFlag = new Map<string, number>();
+    const completed = new Set<string>();
     let count = 0;
     for (const entry of plan) {
       const [team, challenge] = await Promise.all([
@@ -182,60 +184,91 @@ export class SeedService {
           where: { slug: entry.team },
           include: { members: { orderBy: [{ joinedAt: 'asc' }, { role: 'asc' }] } },
         }),
-        this.prisma.challenge.findFirst({ where: { slug: entry.challenge, state: 'PUBLISHED' } }),
+        this.prisma.challenge.findFirst({
+          where: { slug: entry.challenge, state: 'PUBLISHED' },
+          include: { flags: { orderBy: FLAG_ORDER } },
+        }),
       ]);
       const member = team?.members[entry.member];
-      if (!team || !challenge || !member) continue;
-      const nth = (solvesPerChallenge.get(challenge.id) ?? 0) + 1;
-      solvesPerChallenge.set(challenge.id, nth);
+      if (!team || !challenge || !member || challenge.flags.length === 0) continue;
       const at = new Date(now - entry.hoursAgo * 3600_000);
-      const points = challengeValue(challenge, nth);
-      const firstBlood = nth === 1;
-      const xp = solveXp(points) + (firstBlood ? FIRST_BLOOD_XP : 0);
-      await this.prisma.$transaction([
-        this.prisma.submission.create({
-          data: {
-            challengeId: challenge.id,
-            teamId: team.id,
-            userId: member.userId,
-            valueHash: this.flags.submissionHash(`demo:${challenge.slug}:${team.slug}`),
-            correct: true,
-            createdAt: at,
-          },
-        }),
-        this.prisma.solve.create({
-          data: {
-            challengeId: challenge.id,
-            teamId: team.id,
-            userId: member.userId,
-            firstBlood,
-            createdAt: at,
-          },
-        }),
-        this.prisma.xpEvent.createMany({
-          data: [
-            {
+      // An entry captures every flag of the challenge (in order) unless it names some.
+      const flags = entry.flags
+        ? challenge.flags.filter((f) => entry.flags!.includes(f.name))
+        : challenge.flags;
+      for (const flag of flags) {
+        const nth = (solvesPerFlag.get(flag.id) ?? 0) + 1;
+        solvesPerFlag.set(flag.id, nth);
+        const points = challengeValue(flag, nth);
+        const firstBlood = nth === 1;
+        const xp = solveXp(points) + (firstBlood ? FIRST_BLOOD_XP : 0);
+        await this.prisma.$transaction([
+          this.prisma.submission.create({
+            data: {
+              challengeId: challenge.id,
+              challengeFlagId: flag.id,
+              teamId: team.id,
               userId: member.userId,
-              amount: solveXp(points),
-              reason: 'SOLVE',
-              refId: challenge.id,
+              valueHash: this.flags.submissionHash(
+                `demo:${challenge.slug}:${flag.name}:${team.slug}`,
+              ),
+              correct: true,
               createdAt: at,
             },
-            ...(firstBlood
-              ? [
-                  {
-                    userId: member.userId,
-                    amount: FIRST_BLOOD_XP,
-                    reason: 'FIRST_BLOOD',
-                    refId: challenge.id,
-                    createdAt: at,
-                  },
-                ]
-              : []),
-          ],
-        }),
-        this.prisma.user.update({ where: { id: member.userId }, data: { xp: { increment: xp } } }),
-      ]);
+          }),
+          this.prisma.solve.create({
+            data: {
+              challengeId: challenge.id,
+              challengeFlagId: flag.id,
+              teamId: team.id,
+              userId: member.userId,
+              firstBlood,
+              createdAt: at,
+            },
+          }),
+          this.prisma.xpEvent.createMany({
+            data: [
+              {
+                userId: member.userId,
+                amount: solveXp(points),
+                reason: 'SOLVE',
+                refId: challenge.id,
+                createdAt: at,
+              },
+              ...(firstBlood
+                ? [
+                    {
+                      userId: member.userId,
+                      amount: FIRST_BLOOD_XP,
+                      reason: 'FIRST_BLOOD',
+                      refId: challenge.id,
+                      createdAt: at,
+                    },
+                  ]
+                : []),
+            ],
+          }),
+          this.prisma.user.update({
+            where: { id: member.userId },
+            data: { xp: { increment: xp } },
+          }),
+        ]);
+      }
+      const holds = await this.prisma.solve.count({
+        where: { challengeId: challenge.id, teamId: team.id },
+      });
+      if (holds >= challenge.flags.length) {
+        await this.prisma.challengeCompletion.create({
+          data: {
+            challengeId: challenge.id,
+            teamId: team.id,
+            userId: member.userId,
+            firstBlood: !completed.has(challenge.id),
+            completedAt: at,
+          },
+        });
+        completed.add(challenge.id);
+      }
       count += 1;
     }
     return count;

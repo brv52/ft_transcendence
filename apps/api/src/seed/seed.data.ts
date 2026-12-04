@@ -6,6 +6,8 @@ export const DEFAULT_CATEGORIES = [
   { slug: 'reversing', name: 'Reversing', color: '#f59e0b', order: 3 },
   { slug: 'forensics', name: 'Forensics', color: '#14b8a6', order: 4 },
   { slug: 'misc', name: 'Misc', color: '#64748b', order: 5 },
+  { slug: 'machine', name: 'Machine', color: '#22c55e', order: 6 },
+  { slug: 'lab', name: 'Lab', color: '#ec4899', order: 7 },
 ] as const;
 
 /**
@@ -31,6 +33,8 @@ export const DEMO_SOLVES: readonly {
   member: number;
   challenge: string;
   hoursAgo: number;
+  /** Flags captured by this entry (default: every flag of the challenge). */
+  flags?: readonly string[];
 }[] = [
   { team: 'null-pointers', member: 0, challenge: 'misc-sanity', hoursAgo: 20 },
   { team: 'segfault-squad', member: 1, challenge: 'misc-sanity', hoursAgo: 19.5 },
