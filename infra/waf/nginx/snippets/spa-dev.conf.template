@@ -1,0 +1,22 @@
+# Development only (SPA_MODE=dev, ./flaghub dev): proxy the SPA to the Vite dev server so edits
+# hot-reload through the same HTTPS origin. The API keeps the full WAF; Vite's internal module
+# URLs (/@vite/client, /src/*.tsx, /node_modules/.vite/*) are not inspected, and the CSP allows
+# the inline React Refresh preamble Vite injects. Never used by the production image.
+location / {
+  modsecurity off;
+  proxy_pass $flaghub_web;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection $connection_upgrade;
+  proxy_set_header Host $host;
+  proxy_read_timeout 3600s;
+  proxy_hide_header Content-Security-Policy;
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header X-Frame-Options "DENY" always;
+  add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+  add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+  add_header Cross-Origin-Opener-Policy "same-origin" always;
+  add_header Cache-Control "no-store" always;
+  add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' wss://$host:${HTTPS_PORT}; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+}

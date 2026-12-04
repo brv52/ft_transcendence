@@ -18,6 +18,8 @@ RUN pnpm --filter @flaghub/shared build && pnpm --filter @flaghub/web build
 # ---- WAF configuration (usable without the SPA, e.g. for tests) ------------------------------
 FROM owasp/modsecurity-crs:4.25.2-nginx-alpine-202611300311-lts AS base
 ENV API_UPSTREAM=api:3000 \
+    WEB_UPSTREAM=web:5173 \
+    SPA_MODE=static \
     HTTPS_PORT=8443 \
     MODSEC_RULE_ENGINE=On \
     MODSEC_AUDIT_LOG=/dev/stdout \
@@ -45,3 +47,7 @@ HEALTHCHECK --interval=5s --timeout=3s --retries=20 CMD curl -fsk https://127.0.
 # ---- Production image --------------------------------------------------------------------
 FROM base AS prod
 COPY --from=web /repo/apps/web/dist /usr/share/nginx/html
+
+# ---- Development image (./flaghub dev): SPA proxied to the Vite dev server ---------------
+FROM base AS dev
+ENV SPA_MODE=dev

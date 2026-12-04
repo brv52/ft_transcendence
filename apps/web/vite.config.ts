@@ -6,12 +6,21 @@ import { defineConfig } from 'vite';
 // Dev server proxies the API and the WebSocket to a local API (pnpm --filter @flaghub/api dev);
 // in production the WAF serves the build and proxies the same paths.
 const api = process.env.VITE_API_PROXY ?? 'http://localhost:3000';
+// Behind the WAF (./flaghub dev) the browser reaches HMR through the public HTTPS port.
+const hmrClientPort = process.env.VITE_HMR_CLIENT_PORT
+  ? Number(process.env.VITE_HMR_CLIENT_PORT)
+  : undefined;
 
 export default defineConfig({
   plugins: [react()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,
+    ...(hmrClientPort
+      ? { hmr: { clientPort: hmrClientPort, protocol: 'wss' }, allowedHosts: true as const }
+      : {}),
+    // Bind mounts from some hosts (WSL, macOS) do not deliver inotify events.
+    watch: process.env.VITE_USE_POLLING === '1' ? { usePolling: true, interval: 300 } : undefined,
     proxy: {
       '/api': { target: api, changeOrigin: true },
       '/socket.io': { target: api, ws: true, changeOrigin: true },

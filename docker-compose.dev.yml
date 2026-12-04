@@ -1,0 +1,35 @@
+# Development overlay, used by `./flaghub dev` (FLAGHUB_DEV=1):
+#   - api: Nest in watch mode with apps/api/src and prisma bind-mounted
+#   - web: Vite dev server with HMR, reached through the WAF on the same HTTPS origin
+#   - waf: same edge (TLS, ModSecurity on /api), SPA proxied to Vite instead of the static build
+# Changes to packages/shared need `./flaghub dev` to be restarted (it is built into the images).
+services:
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: dev }
+    image: flaghub/api:dev
+    volumes:
+      - ./apps/api/src:/repo/apps/api/src:ro
+      - ./apps/api/prisma:/repo/apps/api/prisma:ro
+    healthcheck:
+      start_period: 90s
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile, target: dev }
+    image: flaghub/web:dev
+    environment:
+      VITE_HMR_CLIENT_PORT: ${HTTPS_PORT:-8443}
+      VITE_USE_POLLING: ${VITE_USE_POLLING:-0}
+    volumes:
+      - ./apps/web/src:/repo/apps/web/src:ro
+      - ./apps/web/public:/repo/apps/web/public:ro
+      - ./apps/web/index.html:/repo/apps/web/index.html:ro
+    networks: [app]
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+
+  waf:
+    build: { context: ., dockerfile: infra/waf/Dockerfile, target: dev }
+    image: flaghub/waf:dev
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_started }

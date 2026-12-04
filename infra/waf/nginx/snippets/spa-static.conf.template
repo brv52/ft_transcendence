@@ -1,0 +1,19 @@
+# Production: serve the built SPA from the image (SPA_MODE=static).
+root /usr/share/nginx/html;
+
+# The SPA shell must never be cached, so new deployments are picked up immediately.
+location = /index.html {
+  include /etc/nginx/snippets/security-headers.conf;
+  add_header Cache-Control "no-cache" always;
+}
+
+# Hashed build assets are immutable.
+location /assets/ {
+  include /etc/nginx/snippets/security-headers.conf;
+  add_header Cache-Control "public, max-age=2592000, immutable" always;
+  try_files $uri =404;
+}
+
+location / {
+  try_files $uri /index.html;
+}
