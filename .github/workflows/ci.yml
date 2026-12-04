@@ -124,19 +124,23 @@ jobs:
           else
             echo "No docker-compose.yml yet"
           fi
-      - name: Build images
+      - name: Build infrastructure images
         run: |
           set -euo pipefail
-          mapfile -t files < <(git ls-files '**/Dockerfile' 'Dockerfile' | grep -v '^challenges/' || true)
-          if [ ${#files[@]} -eq 0 ]; then echo "No Dockerfiles yet"; exit 0; fi
-          for f in "${files[@]}"; do
-            echo "::group::$f"
-            target=""
-            grep -qE '^FROM .+ AS prod' "$f" && target="--target prod"
-            docker buildx build --load $target -f "$f" -t "ci/$(dirname "$f" | tr '/' '-'):${{ github.sha }}" \
-              --cache-from type=gha --cache-to type=gha,mode=max .
+          build() { # <dockerfile> <target|-> <tag> [context]
+            local t=(); [ "$2" != - ] && t=(--target "$2")
+            echo "::group::$3"
+            docker buildx build --load "${t[@]}" -f "$1" -t "ci/$3" \
+              --cache-from "type=gha,scope=$3" --cache-to "type=gha,scope=$3,mode=max" "${4:-.}"
             echo "::endgroup::"
-          done
+          }
+          build infra/init/Dockerfile - init infra/init
+          build infra/vault-init/Dockerfile - vault-init infra/vault-init
+          build infra/waf/Dockerfile base waf-base
+          [ -f apps/web/package.json ] && build infra/waf/Dockerfile prod waf
+          [ -f apps/api/Dockerfile ] && build apps/api/Dockerfile prod api
+          [ -f apps/orchestrator/Dockerfile ] && build apps/orchestrator/Dockerfile prod orchestrator
+          true
       - name: Build challenge images
         run: |
           set -euo pipefail
@@ -144,5 +148,5 @@ jobs:
             [ -f "$d/Dockerfile" ] || continue
             docker buildx build --load -t "flaghub/chal-$(basename "$d"):ci" "$d"
           done
-      - name: Integration tests (certs, vault, data stores)
+      - name: Integration tests (certs, vault, data stores, WAF)
         run: pnpm test:integration

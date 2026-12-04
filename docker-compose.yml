@@ -190,8 +190,7 @@ services:
     networks: [edge, app]
     depends_on: { api: { condition: service_healthy } }
     healthcheck:
-      test:
-        ['CMD-SHELL', 'wget -qO- --no-check-certificate https://127.0.0.1:8443/healthz >/dev/null']
+      test: ['CMD-SHELL', 'curl -fsk https://127.0.0.1:8443/healthz >/dev/null']
       interval: 5s
       timeout: 3s
       retries: 20
