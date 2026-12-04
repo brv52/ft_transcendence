@@ -24,6 +24,7 @@ import {
 } from '@flaghub/shared';
 import type { Request, Response } from 'express';
 import { createZodDto } from 'nestjs-zod';
+import { LIMITS, RateLimit } from '../rate-limit/rate-limit.decorator';
 import { AuthService } from './auth.service';
 import { type AuthUser, requestMeta } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -69,12 +70,14 @@ export class AuthController {
   ) {}
 
   @Public()
+  @RateLimit(LIMITS.auth)
   @Post('register')
   async register(@Body() dto: RegisterDto, @Req() req: Request) {
     return { user: await this.auth.register(dto, requestMeta(req)) };
   }
 
   @Public()
+  @RateLimit(LIMITS.auth)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -90,6 +93,7 @@ export class AuthController {
 
   @Public()
   @UseGuards(CsrfHeaderGuard)
+  @RateLimit(LIMITS.refresh)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -108,6 +112,7 @@ export class AuthController {
 
   @Public()
   @UseGuards(CsrfHeaderGuard)
+  @RateLimit(LIMITS.refresh)
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -122,6 +127,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @RateLimit(LIMITS.auth)
   @Post('password')
   @HttpCode(HttpStatus.NO_CONTENT)
   changePassword(
@@ -146,6 +152,7 @@ export class AuthController {
   }
 
   @Public()
+  @RateLimit(LIMITS.auth)
   @Post('2fa/verify')
   @HttpCode(HttpStatus.OK)
   async verify2fa(
@@ -159,6 +166,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @RateLimit(LIMITS.auth)
   @Post('2fa/setup')
   @HttpCode(HttpStatus.OK)
   setup2fa(@CurrentUser() user: AuthUser) {
@@ -166,6 +174,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @RateLimit(LIMITS.auth)
   @Post('2fa/enable')
   @HttpCode(HttpStatus.OK)
   enable2fa(@CurrentUser() user: AuthUser, @Body() dto: TwoFaCodeDto, @Req() req: Request) {
@@ -173,6 +182,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @RateLimit(LIMITS.auth)
   @Post('2fa/disable')
   @HttpCode(HttpStatus.NO_CONTENT)
   disable2fa(@CurrentUser() user: AuthUser, @Body() dto: TwoFaDisableDto, @Req() req: Request) {
@@ -186,6 +196,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @RateLimit(LIMITS.auth)
   @Post('2fa/recovery-codes')
   @HttpCode(HttpStatus.OK)
   recoveryCodes(@CurrentUser() user: AuthUser, @Body() dto: TwoFaCodeDto, @Req() req: Request) {

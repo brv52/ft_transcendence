@@ -1,0 +1,30 @@
+import { SetMetadata } from '@nestjs/common';
+
+export interface RateLimitRule {
+  /** Short name used in the Redis key and logs, e.g. "auth". */
+  name: string;
+  limit: number;
+  windowSec: number;
+  /** What the counter is keyed on. `team` falls back to the user, then the IP. */
+  by: 'ip' | 'user' | 'team';
+  /** Optional route param that further scopes the counter (e.g. the challenge id). */
+  param?: string;
+}
+
+export const RATE_LIMIT_RULES = 'flaghub:rateLimitRules';
+export const SKIP_RATE_LIMIT = 'flaghub:skipRateLimit';
+
+/** Adds route-specific limits (the global per-IP limit still applies). */
+export const RateLimit = (...rules: RateLimitRule[]) => SetMetadata(RATE_LIMIT_RULES, rules);
+
+/** Excludes a route from every limit (health probes). */
+export const SkipRateLimit = () => SetMetadata(SKIP_RATE_LIMIT, true);
+
+/** Spec §10.1 limits. */
+export const LIMITS = {
+  global: { name: 'global', limit: 300, windowSec: 60, by: 'ip' },
+  auth: { name: 'auth', limit: 10, windowSec: 60, by: 'ip' },
+  refresh: { name: 'refresh', limit: 30, windowSec: 60, by: 'ip' },
+  submit: { name: 'submit', limit: 10, windowSec: 60, by: 'team', param: 'id' },
+  instanceStart: { name: 'instance-start', limit: 5, windowSec: 60, by: 'team' },
+} as const satisfies Record<string, RateLimitRule>;

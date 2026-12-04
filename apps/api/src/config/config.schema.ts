@@ -54,6 +54,7 @@ export const ConfigSchema = z
     CHALLENGES_DIR: z.string().default('/challenges'),
     UPLOADS_DIR: z.string().default('/uploads'),
     SEED_DEMO_DATA: bool.default(false),
+    RATE_LIMIT_ENABLED: bool.default(true),
 
     INSTANCE_PORT_RANGE: portRange.default('40000-40199'),
     INSTANCE_DEFAULT_TTL: int(60, 86_400).default(1800),
