@@ -1,8 +1,10 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { type ScoreRow, WS_SCOREBOARD_TOP } from '@flaghub/shared';
 import type Redis from 'ioredis';
 import { fileUrl } from '../auth/user.mapper';
 import { CtfConfigService } from '../ctf/ctf-config.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { REDIS } from '../redis/redis.module';
 import {
   type BoardInput,
@@ -13,6 +15,9 @@ import {
 } from './board';
 
 const CACHE_TTL_SEC = 60;
+/** `scoreboard:update` at most once per second across all replicas (§11). */
+const BROADCAST_INTERVAL_MS = 1000;
+const BROADCAST_GATE = 'ws:scoreboard:gate';
 const SCORED_STATES = ['PUBLISHED', 'ARCHIVED'] as const;
 
 export type PublicBoardRow = Omit<BoardRow, 'team' | 'lastSolveAt'> & {
@@ -25,14 +30,21 @@ export type PublicBoardRow = Omit<BoardRow, 'team' | 'lastSolveAt'> & {
  * unlock, challenge state change or admin edit. Public reads respect the scoreboard freeze.
  */
 @Injectable()
-export class ScoringService {
+export class ScoringService implements OnModuleDestroy {
   private readonly logger = new Logger(ScoringService.name);
+  private broadcastTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly ctf: CtfConfigService,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly realtime: RealtimeService,
   ) {}
+
+  onModuleDestroy(): void {
+    if (this.broadcastTimer) clearTimeout(this.broadcastTimer);
+    this.broadcastTimer = null;
+  }
 
   /** Loads everything the board needs, optionally only up to `cutoff` (freeze). */
   async load(cutoff: Date | null): Promise<BoardInput> {
@@ -139,5 +151,43 @@ export class ScoringService {
     } catch (err) {
       this.logger.warn({ err }, 'Scoreboard cache invalidation failed');
     }
+    this.scheduleBroadcast();
   }
+
+  /** Trailing debounce: changes within the interval collapse into one fresh broadcast. */
+  private scheduleBroadcast(delayMs = BROADCAST_INTERVAL_MS): void {
+    if (!this.realtime.attached || this.broadcastTimer) return;
+    this.broadcastTimer = setTimeout(() => void this.broadcast(), delayMs);
+    this.broadcastTimer.unref();
+  }
+
+  async broadcast(): Promise<void> {
+    this.broadcastTimer = null;
+    try {
+      // Another replica broadcast less than a second ago: go again once its window closes, so the
+      // last change is still delivered (the board is computed at send time).
+      if ((await this.redis.set(BROADCAST_GATE, '1', 'PX', BROADCAST_INTERVAL_MS, 'NX')) !== 'OK') {
+        this.scheduleBroadcast(Math.max(await this.redis.pttl(BROADCAST_GATE), 50));
+        return;
+      }
+      const [board, status] = await Promise.all([this.board(), this.ctf.status()]);
+      this.realtime.toScoreboard('scoreboard:update', {
+        top: toScoreRows(board),
+        frozen: status.frozen,
+      });
+    } catch (err) {
+      this.logger.warn({ err: String(err) }, 'Scoreboard broadcast failed');
+    }
+  }
+}
+
+/** The public board in the WS contract shape. */
+export function toScoreRows(board: PublicBoardRow[], top = WS_SCOREBOARD_TOP): ScoreRow[] {
+  return board.slice(0, top).map((r) => ({
+    rank: r.rank,
+    team: r.team,
+    score: r.score,
+    solves: r.solves,
+    lastSolveAt: r.lastSolveAt,
+  }));
 }

@@ -27,6 +27,8 @@ const integration = [
   'src/files/files.service.ts',
   'src/instances/*.service.ts',
   'src/redis/lock.ts',
+  'src/realtime/realtime.gateway.ts',
+  'src/realtime/presence.service.ts',
 ];
 const common = [
   '!src/main.ts',

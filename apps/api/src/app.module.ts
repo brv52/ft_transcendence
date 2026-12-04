@@ -8,6 +8,8 @@ import { CoreModule } from './core.module';
 import { CtfModule } from './ctf/ctf.module';
 import { FilesModule } from './files/files.module';
 import { InstancesModule } from './instances/instances.module';
+import { RealtimeCoreModule } from './realtime/realtime-core.module';
+import { RealtimeModule } from './realtime/realtime.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { GlobalRateLimitModule, RateLimitModule } from './rate-limit/rate-limit.module';
@@ -38,6 +40,8 @@ import { UsersModule } from './users/users.module';
     ChallengesModule,
     FilesModule,
     InstancesModule,
+    RealtimeCoreModule,
+    RealtimeModule,
   ],
 })
 export class AppModule {}

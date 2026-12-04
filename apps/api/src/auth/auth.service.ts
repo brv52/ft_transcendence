@@ -206,7 +206,7 @@ export class AuthService {
     }
     const passwordHash = await this.passwords.hash(dto.newPassword);
     await this.prisma.user.update({ where: { id: userId }, data: { passwordHash } });
-    await this.sessionVersions.bump(userId);
+    await this.sessionVersions.bump(userId, 'password');
     const current = await this.refreshTokens.findActive(currentRefresh ?? '');
     await this.refreshTokens.revokeAllForUser(
       userId,

@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type Redis from 'ioredis';
-import type { Prisma } from '@prisma/client';
+import type { SessionRevokedReason } from '@flaghub/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { REDIS } from '../redis/redis.module';
 
 const key = (userId: string) => `sv:${userId}`;
@@ -16,6 +17,7 @@ export class SessionVersionService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async get(userId: string): Promise<number | null> {
@@ -30,13 +32,18 @@ export class SessionVersionService {
     return user.sessionVersion;
   }
 
-  async bump(userId: string, tx?: Prisma.TransactionClient): Promise<number> {
-    const user = await (tx ?? this.prisma).user.update({
+  /**
+   * Invalidates the user's access tokens and tells their open sockets (`session:revoked`), which
+   * are then disconnected. Call after the change is committed.
+   */
+  async bump(userId: string, reason: SessionRevokedReason): Promise<number> {
+    const user = await this.prisma.user.update({
       where: { id: userId },
       data: { sessionVersion: { increment: 1 } },
       select: { sessionVersion: true },
     });
     await this.redis.set(key(userId), String(user.sessionVersion), 'EX', TTL_SEC);
+    this.realtime.revokeSessions(userId, reason);
     return user.sessionVersion;
   }
 }

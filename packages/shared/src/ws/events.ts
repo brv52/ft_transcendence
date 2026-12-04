@@ -59,6 +59,23 @@ export interface FlagShareAlertPayload {
   createdAt: string;
 }
 
+/**
+ * Why a user's sessions were invalidated. The client reacts to `session:revoked` by trying a silent
+ * refresh: it succeeds on the device that changed its own password/2FA (that refresh token is kept)
+ * and fails everywhere else (refresh tokens revoked) → log out.
+ */
+export const SESSION_REVOKED_REASONS = [
+  'banned',
+  'password',
+  'security',
+  'role',
+  'deleted',
+] as const;
+export type SessionRevokedReason = (typeof SESSION_REVOKED_REASONS)[number];
+
+/** Number of rows pushed in `scoreboard:update` (the full board stays on REST). */
+export const WS_SCOREBOARD_TOP = 20;
+
 export interface ServerToClientEvents {
   'scoreboard:update': (p: { top: ScoreRow[]; frozen: boolean }) => void;
   'solve:new': (p: {
@@ -91,13 +108,19 @@ export interface ServerToClientEvents {
   'announcement:new': (p: AnnouncementPayload) => void;
   'admin:flag-share': (p: FlagShareAlertPayload) => void;
   'admin:instance': (p: InstanceStatusPayload & { teamId: string }) => void;
-  'session:revoked': (p: Record<string, never>) => void;
+  'session:revoked': (p: { reason: SessionRevokedReason }) => void;
+}
+
+/** Every client event may take an acknowledgement callback. */
+export interface WsAck {
+  ok: boolean;
+  error?: string;
 }
 
 export interface ClientToServerEvents {
-  'scoreboard:subscribe': (p: Record<string, never>) => void;
-  'scoreboard:unsubscribe': (p: Record<string, never>) => void;
-  'presence:ping': (p: Record<string, never>) => void;
+  'scoreboard:subscribe': (p: Record<string, never>, ack?: (r: WsAck) => void) => void;
+  'scoreboard:unsubscribe': (p: Record<string, never>, ack?: (r: WsAck) => void) => void;
+  'presence:ping': (p: Record<string, never>, ack?: (r: WsAck) => void) => void;
 }
 
 export interface SocketData {

@@ -8,13 +8,19 @@ describe('TokenService', () => {
   const svc = new TokenService(secrets);
 
   it('round-trips access claims', async () => {
-    const t = await svc.signAccess({ sub: 'u1', role: 'PLAYER', tid: 't1', sv: 3 });
-    await expect(svc.verifyAccess(t)).resolves.toEqual({
+    const before = Math.floor(Date.now() / 1000);
+    const t = await svc.signAccess({ sub: 'u1', role: 'PLAYER', tid: 't1', sv: 3 }, 900);
+    const claims = await svc.verifyAccess(t);
+    expect(claims).toEqual({
       sub: 'u1',
       role: 'PLAYER',
       tid: 't1',
       sv: 3,
+      exp: expect.any(Number),
     });
+    // exp drives the WebSocket expiry disconnect.
+    expect(claims.exp! - before).toBeGreaterThanOrEqual(899);
+    expect(claims.exp! - before).toBeLessThanOrEqual(901);
     const noTeam = await svc.signAccess({ sub: 'u1', role: 'ADMIN', tid: null, sv: 0 });
     await expect(svc.verifyAccess(noTeam)).resolves.toMatchObject({ tid: null });
   });

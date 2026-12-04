@@ -128,8 +128,8 @@ export class UsersService {
       ]);
     }
     const tag = randomBytes(4).toString('hex');
-    await serializable(this.prisma, async (tx) => {
-      await this.teams.detachTx(tx, userId);
+    const outcome = await serializable(this.prisma, async (tx) => {
+      const detached = await this.teams.detachTx(tx, userId);
       await tx.recoveryCode.deleteMany({ where: { userId } });
       await tx.teamInvite.updateMany({
         where: { invitedUserId: userId, status: 'PENDING' },
@@ -152,8 +152,15 @@ export class UsersService {
           lastSeenAt: null,
         },
       });
+      return detached;
     });
-    await this.sessionVersions.bump(userId);
+    // Teammates only ever see the anonymized name.
+    await this.teams.afterDetach(
+      { id: userId, username: `deleted-${tag}`, avatarFileId: null },
+      outcome,
+      'left',
+    );
+    await this.sessionVersions.bump(userId, 'deleted');
     await this.refreshTokens.revokeAllForUser(userId);
     await this.audit.log({
       actorId: userId,

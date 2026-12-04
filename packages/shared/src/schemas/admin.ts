@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PaginationQuery } from './common';
+import { PaginationQuery, QueryBool } from './common';
 
 const IsoDate = z.coerce.date();
 
@@ -39,11 +39,6 @@ export const AuditLogQuery = PaginationQuery.extend({
   to: IsoDate.optional(),
 });
 export type AuditLogQuery = z.infer<typeof AuditLogQuery>;
-
-/** Query-string boolean: true/false/1/0 (and real booleans). */
-const QueryBool = z
-  .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
-  .transform((v) => v === true || v === 'true' || v === '1');
 
 export const AdminInstanceListQuery = PaginationQuery.extend({
   status: z.enum(['STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'FAILED']).optional(),

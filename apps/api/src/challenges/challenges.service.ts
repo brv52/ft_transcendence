@@ -1,14 +1,22 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type ChallengeListQuery, challengeValue, FIRST_BLOOD_XP, solveXp } from '@flaghub/shared';
+import {
+  type ChallengeListQuery,
+  challengeValue,
+  FIRST_BLOOD_XP,
+  levelForXp,
+  solveXp,
+} from '@flaghub/shared';
 import type { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { fileUrl } from '../auth/user.mapper';
+import { FLAG_SHARE_ALERT_INCLUDE, toFlagShareAlertView } from '../admin/flag-share-alerts.service';
 import { AppException } from '../common/errors/app.exception';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/config.schema';
 import { CtfConfigService } from '../ctf/ctf-config.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { isUniqueViolation, serializable } from '../prisma/transactions';
 import { ScoringService } from '../scoring/scoring.service';
 import { TeamMembershipService } from '../teams/team-membership.service';
@@ -35,6 +43,7 @@ export class ChallengesService {
     private readonly ctf: CtfConfigService,
     private readonly memberships: TeamMembershipService,
     private readonly notifications: NotificationsService,
+    private readonly realtime: RealtimeService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -240,13 +249,18 @@ export class ChallengesService {
     const valueHash = this.flags.submissionHash(rawFlag);
 
     let result: SubmitResult;
+    // Filled inside the transaction (last attempt wins on retry) for the live events below.
+    let solvedBy = null as { username: string; xp: number; xpGained: number } | null;
+    let alertId = null as string | null;
     try {
       result = await serializable(this.prisma, async (tx) => {
+        solvedBy = null;
+        alertId = null;
         const submission = await tx.submission.create({
           data: { challengeId, teamId, userId: user.id, valueHash, correct, ip: ip?.slice(0, 64) },
         });
         if (!correct) {
-          await this.detectFlagSharing(tx, ch, rawFlag, teamId, submission.id);
+          alertId = await this.detectFlagSharing(tx, ch, rawFlag, teamId, submission.id);
           return { correct: false, alreadySolved: false };
         }
         if (await tx.solve.findUnique({ where: { challengeId_teamId: { challengeId, teamId } } })) {
@@ -279,7 +293,12 @@ export class ChallengesService {
               : []),
           ],
         });
-        await tx.user.update({ where: { id: user.id }, data: { xp: { increment: xp } } });
+        const after = await tx.user.update({
+          where: { id: user.id },
+          data: { xp: { increment: xp } },
+          select: { username: true, xp: true },
+        });
+        solvedBy = { username: after.username, xp: after.xp, xpGained: xp };
         return { correct: true, alreadySolved: false, points, firstBlood };
       });
     } catch (err) {
@@ -288,6 +307,10 @@ export class ChallengesService {
       throw err;
     }
 
+    if (alertId) await this.emitFlagShare(alertId);
+    if (result.correct && !result.alreadySolved && solvedBy) {
+      await this.emitSolve(ch, teamId, user.id, solvedBy, result);
+    }
     if (result.correct && !result.alreadySolved) {
       await this.scoring.invalidate();
       const others = await this.prisma.teamMember.findMany({
@@ -322,8 +345,8 @@ export class ChallengesService {
     flag: string,
     teamId: string,
     submissionId: string,
-  ): Promise<void> {
-    if (ch.flagType !== 'DYNAMIC' || !this.flags.looksLikeDynamicFlag(ch, flag)) return;
+  ): Promise<string | null> {
+    if (ch.flagType !== 'DYNAMIC' || !this.flags.looksLikeDynamicFlag(ch, flag)) return null;
     const candidates = await tx.instance.findMany({
       where: { challengeId: ch.id, teamId: { not: teamId } },
       distinct: ['teamId'],
@@ -334,10 +357,58 @@ export class ChallengesService {
       flag,
       candidates.map((c) => c.teamId),
     );
-    if (owner) {
-      await tx.flagShareAlert.create({
-        data: { challengeId: ch.id, submissionId, ownerTeamId: owner, submitterTeamId: teamId },
-      });
-    }
+    if (!owner) return null;
+    const alert = await tx.flagShareAlert.create({
+      data: { challengeId: ch.id, submissionId, ownerTeamId: owner, submitterTeamId: teamId },
+    });
+    return alert.id;
+  }
+
+  private async emitFlagShare(alertId: string): Promise<void> {
+    const alert = await this.prisma.flagShareAlert.findUnique({
+      where: { id: alertId },
+      include: FLAG_SHARE_ALERT_INCLUDE,
+    });
+    if (alert) this.realtime.toAdmins('admin:flag-share', toFlagShareAlertView(alert));
+  }
+
+  /**
+   * Live events for a new solve (§11): `team:solve` to the team, `xp:gained` to the solver and,
+   * unless the scoreboard is frozen, `solve:new` to scoreboard subscribers.
+   */
+  private async emitSolve(
+    ch: { id: string; title: string },
+    teamId: string,
+    userId: string,
+    solvedBy: { username: string; xp: number; xpGained: number },
+    result: SubmitResult,
+  ): Promise<void> {
+    const points = result.points ?? 0;
+    this.realtime.toTeam(teamId, 'team:solve', {
+      challengeId: ch.id,
+      username: solvedBy.username,
+      points,
+    });
+    const level = levelForXp(solvedBy.xp);
+    this.realtime.toUser(userId, 'xp:gained', {
+      amount: solvedBy.xpGained,
+      reason: result.firstBlood ? 'FIRST_BLOOD' : 'SOLVE',
+      xp: solvedBy.xp,
+      level,
+      levelUp: level > levelForXp(solvedBy.xp - solvedBy.xpGained),
+    });
+    if ((await this.ctf.status()).frozen) return;
+    const team = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      select: { name: true },
+    });
+    this.realtime.toScoreboard('solve:new', {
+      challengeId: ch.id,
+      challengeTitle: ch.title,
+      teamName: team?.name ?? '',
+      username: solvedBy.username,
+      firstBlood: result.firstBlood ?? false,
+      at: new Date().toISOString(),
+    });
   }
 }

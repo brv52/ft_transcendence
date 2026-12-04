@@ -10,6 +10,8 @@ export interface AccessClaims {
   role: Role;
   tid: string | null;
   sv: number;
+  /** Expiry (epoch seconds); set on verified tokens only. */
+  exp?: number;
 }
 
 export interface MfaClaims {
@@ -61,6 +63,7 @@ export class TokenService {
       role: payload.role as Role,
       tid: typeof payload.tid === 'string' ? payload.tid : null,
       sv: payload.sv,
+      ...(typeof payload.exp === 'number' ? { exp: payload.exp } : {}),
     };
   }
 

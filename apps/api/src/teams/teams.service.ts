@@ -10,11 +10,12 @@ import type { Prisma, Team } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
-import { fileUrl } from '../auth/user.mapper';
+import { fileUrl, wsUser } from '../auth/user.mapper';
 import { AppException } from '../common/errors/app.exception';
 import { pageArgs, paginated } from '../common/http/pagination';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { ScoringService } from '../scoring/scoring.service';
 import { isUniqueViolation, serializable } from '../prisma/transactions';
 import { generateInviteCode } from './invite-code';
@@ -33,6 +34,14 @@ const teamFull = (max: number) =>
     maxTeamSize: max,
   });
 
+export type WsUserRow = { id: string; username: string; avatarFileId: string | null };
+export interface DetachOutcome {
+  teamId: string | null;
+  teamDeleted: boolean;
+  /** Set when the departing captain's role passed to another member. */
+  newCaptain: WsUserRow | null;
+}
+
 @Injectable()
 export class TeamsService {
   constructor(
@@ -40,6 +49,7 @@ export class TeamsService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly scoring: ScoringService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   private async maxTeamSize(db: Tx | PrismaService = this.prisma): Promise<number> {
@@ -159,6 +169,7 @@ export class TeamsService {
         });
         return created;
       });
+      await this.realtime.joinTeam(user.id, team.id);
       await this.audit.log({
         actorId: user.id,
         action: 'TEAM_CREATE',
@@ -206,6 +217,7 @@ export class TeamsService {
       await tx.team.delete({ where: { id: teamId } });
       return members.map((m) => m.userId).filter((id) => id !== actor.id);
     });
+    await this.realtime.disbandTeam(teamId);
     await this.notifications.notifyMany(memberIds, 'TEAM_KICK', {
       teamId,
       teamName: team.name,
@@ -255,7 +267,10 @@ export class TeamsService {
     await tx.teamMember.create({ data: { teamId, userId, role: 'MEMBER' } });
   }
 
-  async notifyJoined(teamId: string, user: { id: string; username: string }): Promise<void> {
+  /** After a committed join: room membership, `team:member` for teammates, notifications. */
+  async notifyJoined(teamId: string, user: WsUserRow): Promise<void> {
+    await this.realtime.joinTeam(user.id, teamId);
+    this.realtime.toTeam(teamId, 'team:member', { event: 'joined', user: wsUser(user) });
     const others = await this.prisma.teamMember.findMany({
       where: { teamId, userId: { not: user.id } },
       select: { userId: true },
@@ -290,6 +305,10 @@ export class TeamsService {
   async removeMember(teamId: string, userId: string, actor: AuthUser): Promise<void> {
     const team = await this.getTeam(teamId);
     const self = actor.id === userId;
+    const targetUser = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, username: true, avatarFileId: true },
+    });
     const outcome = await serializable(this.prisma, async (tx) => {
       const [target, actorMembership] = await Promise.all([
         tx.teamMember.findUnique({ where: { userId } }),
@@ -307,6 +326,7 @@ export class TeamsService {
       }
       return this.detachTx(tx, userId);
     });
+    if (targetUser) await this.afterDetach(targetUser, outcome, self ? 'left' : 'kicked');
     if (!self) {
       await this.notifications.notify(userId, 'TEAM_KICK', { teamId, teamName: team.name });
     }
@@ -324,45 +344,79 @@ export class TeamsService {
    * member; an emptied team without solves is deleted. Used by leave/kick, account deletion and
    * admin deletion.
    */
-  async detachTx(tx: Tx, userId: string): Promise<{ teamId: string | null; teamDeleted: boolean }> {
+  async detachTx(tx: Tx, userId: string): Promise<DetachOutcome> {
     const membership = await tx.teamMember.findUnique({ where: { userId } });
-    if (!membership) return { teamId: null, teamDeleted: false };
+    if (!membership) return { teamId: null, teamDeleted: false, newCaptain: null };
     const { teamId } = membership;
+    let newCaptain: WsUserRow | null = null;
     await tx.teamMember.delete({ where: { userId } });
     if (membership.role === 'CAPTAIN') {
       const successor = await tx.teamMember.findFirst({
         where: { teamId },
         orderBy: [{ joinedAt: 'asc' }, { userId: 'asc' }],
+        include: { user: { select: { id: true, username: true, avatarFileId: true } } },
       });
       if (successor) {
         await tx.teamMember.update({
           where: { userId: successor.userId },
           data: { role: 'CAPTAIN' },
         });
+        newCaptain = successor.user;
       }
     }
     const remaining = await tx.teamMember.count({ where: { teamId } });
     if (remaining === 0 && (await tx.solve.count({ where: { teamId } })) === 0) {
       await tx.team.delete({ where: { id: teamId } });
-      return { teamId, teamDeleted: true };
+      return { teamId, teamDeleted: true, newCaptain: null };
     }
-    return { teamId, teamDeleted: false };
+    return { teamId, teamDeleted: false, newCaptain };
+  }
+
+  /**
+   * Live side of a committed detach: the user's sockets leave the team room, teammates get
+   * `team:member` (left/kicked, and `captain` when captaincy passed on), a deleted team's room is
+   * emptied.
+   */
+  async afterDetach(
+    user: WsUserRow,
+    outcome: DetachOutcome,
+    event: 'left' | 'kicked',
+  ): Promise<void> {
+    if (!outcome.teamId) return;
+    await this.realtime.leaveTeam(user.id, outcome.teamId);
+    if (outcome.teamDeleted) {
+      await this.realtime.disbandTeam(outcome.teamId);
+      return;
+    }
+    this.realtime.toTeam(outcome.teamId, 'team:member', { event, user: wsUser(user) });
+    if (outcome.newCaptain) {
+      this.realtime.toTeam(outcome.teamId, 'team:member', {
+        event: 'captain',
+        user: wsUser(outcome.newCaptain),
+      });
+    }
   }
 
   /** PATCH /teams/:id/members/:userId {role:'CAPTAIN'} — transfers captaincy. */
   async transferCaptaincy(teamId: string, userId: string, actor: AuthUser): Promise<void> {
     await this.getTeam(teamId);
-    await serializable(this.prisma, async (tx) => {
+    const captain = await serializable(this.prisma, async (tx) => {
       const target = await tx.teamMember.findUnique({ where: { userId } });
       if (!target || target.teamId !== teamId)
         throw AppException.notFound('Not a member of this team');
-      if (target.role === 'CAPTAIN') return;
+      if (target.role === 'CAPTAIN') return null;
       await tx.teamMember.updateMany({
         where: { teamId, role: 'CAPTAIN' },
         data: { role: 'MEMBER' },
       });
       await tx.teamMember.update({ where: { userId }, data: { role: 'CAPTAIN' } });
+      return tx.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { id: true, username: true, avatarFileId: true },
+      });
     });
+    if (captain)
+      this.realtime.toTeam(teamId, 'team:member', { event: 'captain', user: wsUser(captain) });
     await this.audit.log({
       actorId: actor.id,
       action: 'TEAM_CAPTAIN_TRANSFER',

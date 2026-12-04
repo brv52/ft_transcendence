@@ -15,6 +15,7 @@ import { TwoFactorService } from '../auth/two-factor.service';
 import { AppException } from '../common/errors/app.exception';
 import { pageArgs, paginated } from '../common/http/pagination';
 import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { isUniqueViolation, serializable } from '../prisma/transactions';
 import { teamSummary, TeamsService } from '../teams/teams.service';
 
@@ -49,6 +50,7 @@ export class AdminUsersService {
     private readonly twoFactor: TwoFactorService,
     private readonly teams: TeamsService,
     private readonly audit: AuditService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   private conflict(err: unknown): never {
@@ -150,7 +152,7 @@ export class AdminUsersService {
 
     const roleChanged = after.role !== before.role;
     // Role is a token claim and bans must take effect immediately: invalidate access tokens.
-    if (roleChanged || banning) await this.sessionVersions.bump(id);
+    if (roleChanged || banning) await this.sessionVersions.bump(id, banning ? 'banned' : 'role');
     if (banning) await this.refreshTokens.revokeAllForUser(id);
 
     const base = { actorId: actor.id, targetType: 'User', targetId: id };
@@ -174,10 +176,14 @@ export class AdminUsersService {
   async remove(id: string, actor: AuthUser): Promise<void> {
     if (id === actor.id) throw AppException.badRequest('You cannot delete your own account here');
     const u = await this.get(id);
-    await serializable(this.prisma, async (tx) => {
-      await this.teams.detachTx(tx, id);
+    const outcome = await serializable(this.prisma, async (tx) => {
+      const detached = await this.teams.detachTx(tx, id);
       await tx.user.delete({ where: { id } });
+      return detached;
     });
+    await this.teams.afterDetach(u, outcome, 'kicked');
+    // The row is gone (no session version to bump): cut the sockets directly.
+    this.realtime.revokeSessions(id, 'deleted');
     await this.audit.log({
       actorId: actor.id,
       action: 'USER_DELETE',

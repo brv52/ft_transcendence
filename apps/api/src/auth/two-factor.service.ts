@@ -86,7 +86,7 @@ export class TwoFactorService {
 
   /** Invalidate access tokens and other sessions after a 2FA change (§14.3). */
   private async rotateSessions(userId: string, currentRefresh?: string): Promise<void> {
-    await this.sessionVersions.bump(userId);
+    await this.sessionVersions.bump(userId, 'security');
     const current = await this.refreshTokens.findActive(currentRefresh ?? '');
     await this.refreshTokens.revokeAllForUser(
       userId,
@@ -193,7 +193,7 @@ export class TwoFactorService {
       }),
       this.prisma.recoveryCode.deleteMany({ where: { userId } }),
     ]);
-    await this.sessionVersions.bump(userId);
+    await this.sessionVersions.bump(userId, 'security');
     await this.refreshTokens.revokeAllForUser(userId);
   }
 

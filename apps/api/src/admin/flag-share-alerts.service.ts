@@ -8,14 +8,31 @@ import { pageArgs, paginated } from '../common/http/pagination';
 import { fileUrl } from '../auth/user.mapper';
 import { PrismaService } from '../prisma/prisma.service';
 
-const include = {
+export const FLAG_SHARE_ALERT_INCLUDE = {
   challenge: { select: { id: true, title: true } },
   ownerTeam: { select: { id: true, name: true } },
   submitterTeam: { select: { id: true, name: true } },
   submission: { select: { user: { select: { id: true, username: true, avatarFileId: true } } } },
 } as const;
 
-type AlertRow = Prisma.FlagShareAlertGetPayload<{ include: typeof include }>;
+export type AlertRow = Prisma.FlagShareAlertGetPayload<{
+  include: typeof FLAG_SHARE_ALERT_INCLUDE;
+}>;
+
+export function toFlagShareAlertView(
+  a: AlertRow,
+): FlagShareAlertPayload & { resolvedAt: string | null } {
+  const u = a.submission.user;
+  return {
+    id: a.id,
+    challenge: a.challenge,
+    ownerTeam: a.ownerTeam,
+    submitterTeam: a.submitterTeam,
+    submitter: { id: u.id, username: u.username, avatarUrl: fileUrl(u.avatarFileId) },
+    createdAt: a.createdAt.toISOString(),
+    resolvedAt: a.resolvedAt?.toISOString() ?? null,
+  };
+}
 
 /** Flag-sharing alerts raised by the submit endpoint (§12.2): review and resolve. */
 @Injectable()
@@ -25,19 +42,6 @@ export class FlagShareAlertsService {
     private readonly audit: AuditService,
   ) {}
 
-  view(a: AlertRow): FlagShareAlertPayload & { resolvedAt: string | null } {
-    const u = a.submission.user;
-    return {
-      id: a.id,
-      challenge: a.challenge,
-      ownerTeam: a.ownerTeam,
-      submitterTeam: a.submitterTeam,
-      submitter: { id: u.id, username: u.username, avatarUrl: fileUrl(u.avatarFileId) },
-      createdAt: a.createdAt.toISOString(),
-      resolvedAt: a.resolvedAt?.toISOString() ?? null,
-    };
-  }
-
   async list(q: FlagShareAlertQuery) {
     const where: Prisma.FlagShareAlertWhereInput = {
       ...(q.resolved === undefined ? {} : { resolvedAt: q.resolved ? { not: null } : null }),
@@ -46,14 +50,14 @@ export class FlagShareAlertsService {
     const [rows, total] = await Promise.all([
       this.prisma.flagShareAlert.findMany({
         where,
-        include,
+        include: FLAG_SHARE_ALERT_INCLUDE,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(q),
       }),
       this.prisma.flagShareAlert.count({ where }),
     ]);
     return paginated(
-      rows.map((r) => this.view(r)),
+      rows.map((r) => toFlagShareAlertView(r)),
       total,
       q,
     );
@@ -66,7 +70,7 @@ export class FlagShareAlertsService {
     const updated = await this.prisma.flagShareAlert.update({
       where: { id },
       data: { resolvedAt: new Date() },
-      include,
+      include: FLAG_SHARE_ALERT_INCLUDE,
     });
     await this.audit.log({
       actorId: admin.id,
@@ -75,6 +79,6 @@ export class FlagShareAlertsService {
       targetId: id,
       meta: { ownerTeamId: a.ownerTeamId, submitterTeamId: a.submitterTeamId },
     });
-    return this.view(updated);
+    return toFlagShareAlertView(updated);
   }
 }

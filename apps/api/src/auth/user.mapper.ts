@@ -4,6 +4,13 @@ import type { User } from '@prisma/client';
 export const fileUrl = (id: string | null | undefined): string | null =>
   id ? `/api/v1/files/${id}` : null;
 
+/** Compact user reference for WebSocket payloads. */
+export const wsUser = (u: { id: string; username: string; avatarFileId: string | null }) => ({
+  id: u.id,
+  username: u.username,
+  avatarUrl: fileUrl(u.avatarFileId),
+});
+
 /** The authenticated user's own view (never includes hashes or secrets). */
 export function toMeUser(u: User) {
   return {
