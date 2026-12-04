@@ -1,6 +1,7 @@
 import { levelProgress } from '@flaghub/shared';
 import { Flag, LogOut, Menu, PenSquare, Settings, Shield, User } from 'lucide-react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -114,17 +115,7 @@ export function Navbar() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" aria-label="Account menu">
-                    {me.user.avatarUrl ? (
-                      <img
-                        src={me.user.avatarUrl}
-                        alt=""
-                        className="h-8 w-8 rounded-full object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted font-mono text-sm uppercase">
-                        {me.user.username.slice(0, 1)}
-                      </span>
-                    )}
+                    <Avatar name={me.user.username} url={me.user.avatarUrl} />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
