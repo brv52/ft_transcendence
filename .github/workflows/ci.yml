@@ -116,6 +116,26 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:e2e
 
+  orchestrator:
+    name: Orchestrator integration (Redis + Docker)
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['56379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Real Docker daemon of the runner: limits, egress blocking, reaper and crash reconciliation.
+      - run: pnpm test:orchestrator
+
   shell:
     name: Shell scripts
     runs-on: ubuntu-latest
