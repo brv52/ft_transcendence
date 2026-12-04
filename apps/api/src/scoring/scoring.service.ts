@@ -33,6 +33,9 @@ export type PublicBoardRow = Omit<BoardRow, 'team' | 'lastSolveAt'> & {
 export class ScoringService implements OnModuleDestroy {
   private readonly logger = new Logger(ScoringService.name);
   private broadcastTimer: NodeJS.Timeout | null = null;
+  private readonly inflight = new Map<string, Promise<unknown>>();
+  // Bumped by invalidate(): fills started before it must not be stored.
+  private generation = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -94,6 +97,11 @@ export class ScoringService implements OnModuleDestroy {
     };
   }
 
+  /**
+   * Redis read-through cache. Misses are single-flight per key in this process (a burst after an
+   * invalidation computes once), and a value computed across an invalidation is returned but not
+   * stored, so the cache never holds pre-solve data.
+   */
   private async cached<T>(key: string, compute: () => Promise<T>): Promise<T> {
     try {
       const hit = await this.redis.get(key);
@@ -101,9 +109,19 @@ export class ScoringService implements OnModuleDestroy {
     } catch (err) {
       this.logger.warn({ err }, 'Scoreboard cache read failed');
     }
-    const value = await compute();
-    await this.redis.set(key, JSON.stringify(value), 'EX', CACHE_TTL_SEC).catch(() => undefined);
-    return value;
+    const running = this.inflight.get(key) as Promise<T> | undefined;
+    if (running) return running;
+    const generation = this.generation;
+    const fill = (async () => {
+      const value = await compute();
+      if (generation === this.generation)
+        await this.redis
+          .set(key, JSON.stringify(value), 'EX', CACHE_TTL_SEC)
+          .catch(() => undefined);
+      return value;
+    })().finally(() => this.inflight.delete(key));
+    this.inflight.set(key, fill);
+    return fill;
   }
 
   /** `live` bypasses the freeze (admins only; enforced by the controller). */
@@ -126,12 +144,15 @@ export class ScoringService implements OnModuleDestroy {
 
   async graph(top: number, live = false): Promise<GraphSeries[]> {
     const cutoff = live ? null : await this.ctf.publicCutoff();
-    const input = await this.load(cutoff);
-    const ids = computeBoard(input)
-      .filter((r) => r.solves > 0 || r.score !== 0)
-      .slice(0, top)
-      .map((r) => r.team.id);
-    return computeGraph(input, ids);
+    const key = `scoreboard:v:graph:${top}:${cutoff ? `frozen:${cutoff.getTime()}` : 'live'}`;
+    return this.cached(key, async () => {
+      const input = await this.load(cutoff);
+      const ids = computeBoard(input)
+        .filter((r) => r.solves > 0 || r.score !== 0)
+        .slice(0, top)
+        .map((r) => r.team.id);
+      return computeGraph(input, ids);
+    });
   }
 
   /** Per-challenge {solves, value}; `live` for scoring a new solve, public cutoff for display. */
@@ -145,6 +166,7 @@ export class ScoringService implements OnModuleDestroy {
   }
 
   async invalidate(): Promise<void> {
+    this.generation += 1;
     try {
       const keys = await this.redis.keys('scoreboard:v:*');
       if (keys.length) await this.redis.del(...keys);

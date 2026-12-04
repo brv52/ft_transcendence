@@ -435,9 +435,38 @@ describe('Challenges (e2e)', () => {
         .set(a.auth)
         .send({ flag: 'FLAG{test}' });
       expect((await t.http().get('/api/v1/scoreboard')).body[0].score).toBe(499);
-      expect(await t.redis.keys('scoreboard:v:*')).toHaveLength(1);
+      const graph = async () =>
+        (await t.http().get('/api/v1/scoreboard/graph?top=5').expect(200)).body as {
+          name: string;
+          points: { score: number }[];
+        }[];
+      expect((await graph())[0]!.points.at(-1)!.score).toBe(499);
+      expect((await t.redis.keys('scoreboard:v:*')).sort()).toEqual([
+        'scoreboard:v:graph:5:live',
+        'scoreboard:v:live',
+      ]);
       await setState(ch.id, 'DRAFT').expect(200);
       expect((await t.http().get('/api/v1/scoreboard')).body[0].score).toBe(0);
+      expect(await graph()).toEqual([]);
+    });
+
+    it('a burst of graph requests after an invalidation loads the data once', async () => {
+      const a = await teamActor(t, 'alice');
+      const ch = await seedChallenge(t);
+      await t
+        .http()
+        .post(`/api/v1/challenges/${ch.id}/submit`)
+        .set(a.auth)
+        .send({ flag: 'FLAG{test}' });
+      const spy = jest.spyOn(t.prisma.solve, 'findMany');
+      const res = await Promise.all(
+        Array.from({ length: 10 }, () => t.http().get('/api/v1/scoreboard/graph?top=3')),
+      );
+      expect(res.every((r) => r.status === 200 && r.body[0].points.at(-1).score === 499)).toBe(
+        true,
+      );
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
     });
   });
 

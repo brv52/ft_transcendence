@@ -242,6 +242,22 @@ describe('Achievements and gamification (e2e)', () => {
     await t.http().get('/api/v1/users/me/progress').expect(401);
   });
 
+  it('GET /leaderboard/users is cached for 3 s and computed once per burst', async () => {
+    const a = await actor(t, 'alice');
+    await t.prisma.user.update({ where: { id: a.user.id }, data: { xp: 10 } });
+    const spy = jest.spyOn(t.prisma.user, 'findMany');
+    const burst = await Promise.all(
+      Array.from({ length: 10 }, () => t.http().get('/api/v1/leaderboard/users')),
+    );
+    expect(burst.every((r) => r.status === 200 && r.body.items[0].xp === 10)).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+    await t.prisma.user.update({ where: { id: a.user.id }, data: { xp: 99 } });
+    expect((await t.http().get('/api/v1/leaderboard/users')).body.items[0].xp).toBe(10);
+    await new Promise((r) => setTimeout(r, 3100));
+    expect((await t.http().get('/api/v1/leaderboard/users')).body.items[0].xp).toBe(99);
+  });
+
   it('GET /leaderboard/users: XP order, shared ranks on ties, admins and banned hidden, global ranks in searches', async () => {
     const mk = async (name: string, xp: number, role?: 'ADMIN') => {
       const a = await actor(t, name, role ? { role } : {});
