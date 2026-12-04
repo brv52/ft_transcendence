@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 /** Environment for tests that boot the Nest app without Vault (SECRETS_SOURCE=env). */
 export function testEnv(overrides: Record<string, string> = {}): Record<string, string> {
   const key = (c: string) => c.repeat(48);
@@ -6,6 +9,7 @@ export function testEnv(overrides: Record<string, string> = {}): Record<string, 
     LOG_LEVEL: 'silent',
     SECRETS_SOURCE: 'env',
     RATE_LIMIT_ENABLED: 'false',
+    UPLOADS_DIR: join(tmpdir(), `flaghub-test-uploads-${process.pid}`),
     DB_PASSWORD: 'flaghub',
     REDIS_PASSWORD: '',
     JWT_ACCESS_SECRET: key('a'),
