@@ -1,0 +1,459 @@
+// FlagHub data model (spec §8). DATABASE_URL is assembled at boot from config + Vault secret.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  AUTHOR
+  PLAYER
+}
+
+enum TeamRole {
+  CAPTAIN
+  MEMBER
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+  INSANE
+}
+
+enum ChallengeState {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ScoringType {
+  STATIC
+  DYNAMIC
+}
+
+enum FlagType {
+  STATIC
+  REGEX
+  DYNAMIC
+}
+
+enum InstanceType {
+  NONE
+  HTTP
+  TCP
+}
+
+enum InstanceStatus {
+  STARTING
+  RUNNING
+  STOPPING
+  STOPPED
+  FAILED
+}
+
+enum FileKind {
+  USER_AVATAR
+  TEAM_AVATAR
+  CHALLENGE_ATTACHMENT
+}
+
+enum NotificationType {
+  SOLVE
+  FIRST_BLOOD
+  TEAM_INVITE
+  TEAM_JOIN
+  TEAM_KICK
+  ACHIEVEMENT
+  ANNOUNCEMENT
+  INSTANCE
+  CHALLENGE_REVIEW
+  SYSTEM
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique @db.Citext
+  username        String    @unique @db.Citext
+  passwordHash    String
+  role            Role      @default(PLAYER)
+  bio             String?   @db.VarChar(280)
+  country         String?   @db.Char(2)
+  avatarFileId    String?   @unique @db.Uuid
+  avatarFile      File?     @relation("UserAvatar", fields: [avatarFileId], references: [id], onDelete: SetNull)
+  totpSecretEnc   String? // Vault transit ciphertext "vault:v1:..."
+  totpPendingEnc  String?
+  totpEnabled     Boolean   @default(false)
+  xp              Int       @default(0)
+  /// Incremented on ban, password change and 2FA change; access tokens carry it as `sv`.
+  sessionVersion  Int       @default(0)
+  bannedAt        DateTime?
+  bannedReason    String?
+  lastSeenAt      DateTime?
+  acceptedTermsAt DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  refreshTokens    RefreshToken[]
+  recoveryCodes    RecoveryCode[]
+  membership       TeamMember?
+  invitesReceived  TeamInvite[]      @relation("InvitedUser")
+  invitesSent      TeamInvite[]      @relation("InvitedBy")
+  authored         Challenge[]
+  submissions      Submission[]
+  solves           Solve[]
+  hintUnlocks      HintUnlock[]
+  achievements     UserAchievement[]
+  xpEvents         XpEvent[]
+  notifications    Notification[]
+  files            File[]            @relation("FileOwner")
+  auditLogs        AuditLog[]
+  instancesStarted Instance[]
+
+  @@index([role])
+  @@index([xp])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique // sha256 of the opaque token
+  familyId  String    @db.Uuid // rotation family; reuse → revoke family
+  userAgent String?   @db.VarChar(512)
+  ip        String?   @db.VarChar(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model RecoveryCode {
+  id       String    @id @default(uuid()) @db.Uuid
+  userId   String    @db.Uuid
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String // argon2
+  usedAt   DateTime?
+
+  @@index([userId])
+}
+
+model Team {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @unique @db.Citext
+  slug         String   @unique
+  description  String?  @db.VarChar(500)
+  inviteCode   String   @unique
+  avatarFileId String?  @unique @db.Uuid
+  avatarFile   File?    @relation("TeamAvatar", fields: [avatarFileId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  members                TeamMember[]
+  invites                TeamInvite[]
+  submissions            Submission[]
+  solves                 Solve[]
+  instances              Instance[]
+  hintUnlocks            HintUnlock[]
+  shareAlertsAsOwner     FlagShareAlert[] @relation("OwnerTeam")
+  shareAlertsAsSubmitter FlagShareAlert[] @relation("SubmitterTeam")
+}
+
+model TeamMember {
+  teamId   String   @db.Uuid
+  userId   String   @unique @db.Uuid // a user is in at most one team
+  role     TeamRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+}
+
+model TeamInvite {
+  id            String       @id @default(uuid()) @db.Uuid
+  teamId        String       @db.Uuid
+  team          Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  invitedUserId String       @db.Uuid
+  invitedUser   User         @relation("InvitedUser", fields: [invitedUserId], references: [id], onDelete: Cascade)
+  invitedById   String       @db.Uuid
+  invitedBy     User         @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+  status        InviteStatus @default(PENDING)
+  expiresAt     DateTime
+  createdAt     DateTime     @default(now())
+
+  @@index([invitedUserId, status])
+  @@index([teamId, status])
+}
+
+model Category {
+  id         String      @id @default(uuid()) @db.Uuid
+  slug       String      @unique
+  name       String      @unique
+  color      String      @default("#64748b")
+  order      Int         @default(0)
+  challenges Challenge[]
+}
+
+model Challenge {
+  id             String         @id @default(uuid()) @db.Uuid
+  slug           String         @unique
+  title          String         @db.VarChar(120)
+  description    String // markdown, ≤ 20000
+  categoryId     String         @db.Uuid
+  category       Category       @relation(fields: [categoryId], references: [id])
+  difficulty     Difficulty
+  authorId       String?        @db.Uuid
+  author         User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  state          ChallengeState @default(DRAFT)
+  scoringType    ScoringType    @default(DYNAMIC)
+  initialValue   Int            @default(500)
+  minimumValue   Int            @default(100)
+  decay          Int            @default(20) // solves until reaching minimum
+  flagType       FlagType
+  flagHash       String? // STATIC: HMAC-SHA256(hmac_key, flag) hex
+  flagRegex      String? // REGEX
+  flagPrefix     String         @default("FLAG")
+  instanceType   InstanceType   @default(NONE)
+  imageName      String? // flaghub/chal-<slug>:latest
+  internalPort   Int?
+  instanceTtlSec Int?
+  readonlyRootfs Boolean        @default(false)
+  sourceDir      String? // if imported from challenges/
+  publishedAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  hints       Hint[]
+  files       ChallengeFile[]
+  submissions Submission[]
+  solves      Solve[]
+  instances   Instance[]
+  shareAlerts FlagShareAlert[]
+
+  @@index([state, categoryId])
+  @@index([authorId])
+}
+
+model Hint {
+  id          String       @id @default(uuid()) @db.Uuid
+  challengeId String       @db.Uuid
+  challenge   Challenge    @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  content     String       @db.VarChar(2000)
+  cost        Int          @default(0)
+  order       Int          @default(0)
+  unlocks     HintUnlock[]
+
+  @@index([challengeId])
+}
+
+model HintUnlock {
+  hintId    String   @db.Uuid
+  teamId    String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+  hint      Hint     @relation(fields: [hintId], references: [id], onDelete: Cascade)
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([hintId, teamId])
+  @@index([teamId])
+}
+
+model File {
+  id           String          @id @default(uuid()) @db.Uuid
+  ownerId      String?         @db.Uuid
+  owner        User?           @relation("FileOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  kind         FileKind
+  originalName String          @db.VarChar(255)
+  mime         String
+  size         Int
+  sha256       String
+  storageKey   String          @unique // random uuid path under UPLOADS_DIR
+  createdAt    DateTime        @default(now())
+  userAvatarOf User?           @relation("UserAvatar")
+  teamAvatarOf Team?           @relation("TeamAvatar")
+  challenges   ChallengeFile[]
+
+  @@index([ownerId])
+}
+
+model ChallengeFile {
+  challengeId String    @db.Uuid
+  fileId      String    @db.Uuid
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  file        File      @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@id([challengeId, fileId])
+  @@index([fileId])
+}
+
+model Submission {
+  id          String          @id @default(uuid()) @db.Uuid
+  challengeId String          @db.Uuid
+  teamId      String          @db.Uuid
+  userId      String          @db.Uuid
+  valueHash   String // HMAC of the submitted value (never stored raw)
+  correct     Boolean
+  ip          String?         @db.VarChar(64)
+  createdAt   DateTime        @default(now())
+  challenge   Challenge       @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shareAlert  FlagShareAlert?
+
+  @@index([challengeId, teamId, createdAt])
+  @@index([createdAt])
+}
+
+model Solve {
+  id          String    @id @default(uuid()) @db.Uuid
+  challengeId String    @db.Uuid
+  teamId      String    @db.Uuid
+  userId      String    @db.Uuid
+  firstBlood  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  team        Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, teamId])
+  @@index([teamId, createdAt])
+  @@index([userId])
+}
+
+model Instance {
+  id          String         @id @default(uuid()) @db.Uuid
+  challengeId String         @db.Uuid
+  teamId      String         @db.Uuid
+  startedById String         @db.Uuid
+  status      InstanceStatus @default(STARTING)
+  containerId String?
+  networkId   String?
+  hostPort    Int?
+  error       String?
+  expiresAt   DateTime
+  createdAt   DateTime       @default(now())
+  stoppedAt   DateTime?
+  challenge   Challenge      @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  team        Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  startedBy   User           @relation(fields: [startedById], references: [id], onDelete: Cascade)
+  // + raw SQL in the init migration: partial unique index "instance_active_unique"
+  //   on (challengeId, teamId) WHERE status IN ('STARTING','RUNNING').
+
+  @@index([teamId, status])
+  @@index([status, expiresAt])
+}
+
+model FlagShareAlert {
+  id              String     @id @default(uuid()) @db.Uuid
+  challengeId     String     @db.Uuid
+  submissionId    String     @unique @db.Uuid
+  ownerTeamId     String     @db.Uuid
+  submitterTeamId String     @db.Uuid
+  resolvedAt      DateTime?
+  createdAt       DateTime   @default(now())
+  challenge       Challenge  @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  submission      Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  ownerTeam       Team       @relation("OwnerTeam", fields: [ownerTeamId], references: [id], onDelete: Cascade)
+  submitterTeam   Team       @relation("SubmitterTeam", fields: [submitterTeamId], references: [id], onDelete: Cascade)
+
+  @@index([resolvedAt, createdAt])
+}
+
+model Achievement {
+  id          String            @id @default(uuid()) @db.Uuid
+  code        String            @unique // e.g. FIRST_BLOOD
+  name        String
+  description String
+  icon        String // lucide icon name
+  tier        String            @default("bronze") // bronze|silver|gold
+  xpReward    Int               @default(50)
+  users       UserAchievement[]
+}
+
+model UserAchievement {
+  userId        String      @db.Uuid
+  achievementId String      @db.Uuid
+  unlockedAt    DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@id([userId, achievementId])
+}
+
+model XpEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  amount    Int
+  reason    String // SOLVE | FIRST_BLOOD | ACHIEVEMENT
+  refId     String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  payload   Json
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model Announcement {
+  id        String   @id @default(uuid()) @db.Uuid
+  title     String   @db.VarChar(120)
+  body      String   @db.VarChar(2000)
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String // e.g. USER_BAN, CHALLENGE_PUBLISH, INSTANCE_KILL, LOGIN_FAIL
+  targetType String?
+  targetId   String?
+  meta       Json?
+  ip         String?  @db.VarChar(64)
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([actorId])
+}
+
+model CtfConfig {
+  id               Int       @id @default(1)
+  name             String
+  startsAt         DateTime?
+  endsAt           DateTime?
+  freezeAt         DateTime? // scoreboard freeze
+  registrationOpen Boolean   @default(true)
+  maxTeamSize      Int       @default(5)
+  updatedAt        DateTime  @updatedAt
+}

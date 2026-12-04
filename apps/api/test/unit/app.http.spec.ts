@@ -11,7 +11,7 @@ import { Test } from '@nestjs/testing';
 import { createZodDto } from 'nestjs-zod';
 import request from 'supertest';
 import { z } from 'zod';
-import { AppModule } from '../../src/app.module';
+import { CoreModule } from '../../src/core.module';
 import { configureApp } from '../../src/app.setup';
 import { AppException } from '../../src/common/errors/app.exception';
 import { HealthService } from '../../src/health/health.service';
@@ -45,7 +45,7 @@ describe('HTTP pipeline (no external services)', () => {
 
   beforeAll(async () => {
     Object.assign(process.env, testEnv());
-    const mod = await Test.createTestingModule({ imports: [AppModule, TestModule] }).compile();
+    const mod = await Test.createTestingModule({ imports: [CoreModule, TestModule] }).compile();
     app = mod.createNestApplication({ logger: false });
     configureApp(app);
     await app.init();
