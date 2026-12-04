@@ -6,6 +6,7 @@ import {
   AdminUserUpdateDto,
   AnnouncementCreateDto,
   AdminInstanceListQuery,
+  FlagShareAlertQuery,
   AuditLogQuery,
   canTransition,
   CategoryUpsertDto,
@@ -349,5 +350,11 @@ describe('list query schemas', () => {
       status: 'RUNNING',
       page: 2,
     });
+  });
+
+  it('FlagShareAlertQuery filters by resolution and challenge', () => {
+    expect(FlagShareAlertQuery.parse({ resolved: '0' }).resolved).toBe(false);
+    expect(FlagShareAlertQuery.parse({}).resolved).toBeUndefined();
+    expect(FlagShareAlertQuery.safeParse({ challengeId: 'x' }).success).toBe(false);
   });
 });

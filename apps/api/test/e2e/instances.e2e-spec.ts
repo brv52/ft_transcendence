@@ -522,6 +522,66 @@ describe('Instances (e2e)', () => {
     });
   });
 
+  describe('flag sharing (P5.8)', () => {
+    it("submitting team A's injected flag as team B is 'incorrect' and raises an alert admins can resolve", async () => {
+      const admin = await actor(t, 'root', { role: 'ADMIN' });
+      const bob = await teamActor(t, 'bob');
+      const ch = await instanceChallenge({ flagType: 'DYNAMIC', flagHash: null });
+      const a = await start(alice, ch.id).expect(202);
+      await running(a.body.id);
+      const aliceFlag = orch.startJob(a.body.id)!.env.FLAG!;
+
+      const submit = (who: Actor, flag: string) =>
+        t.http().post(`/api/v1/challenges/${ch.id}/submit`).set(who.auth).send({ flag });
+      expect((await submit(bob, aliceFlag).expect(200)).body).toEqual({
+        correct: false,
+        alreadySolved: false,
+      });
+
+      const list = (q = '') => t.http().get(`/api/v1/admin/flag-share-alerts${q}`).set(admin.auth);
+      await t.http().get('/api/v1/admin/flag-share-alerts').set(bob.auth).expect(403);
+      const open = (await list('?resolved=false').expect(200)).body;
+      expect(open.total).toBe(1);
+      expect(open.items[0]).toMatchObject({
+        challenge: { id: ch.id, title: ch.title },
+        ownerTeam: { id: alice.teamId, name: 'alice-team' },
+        submitterTeam: { id: bob.teamId, name: 'bob-team' },
+        submitter: { username: 'bob', avatarUrl: null },
+        resolvedAt: null,
+      });
+      expect(JSON.stringify(open.items[0])).not.toContain(aliceFlag);
+      const alertId = open.items[0].id as string;
+      expect((await list(`?challengeId=${ch.id}`).expect(200)).body.total).toBe(1);
+
+      const resolved = await t
+        .http()
+        .post(`/api/v1/admin/flag-share-alerts/${alertId}/resolve`)
+        .set(admin.auth)
+        .expect(200);
+      expect(resolved.body.resolvedAt).not.toBeNull();
+      expect((await list('?resolved=false')).body.total).toBe(0);
+      expect((await list('?resolved=true')).body.total).toBe(1);
+      expect(
+        await t.prisma.auditLog.count({
+          where: { action: 'FLAG_SHARE_RESOLVE', targetId: alertId },
+        }),
+      ).toBe(1);
+      await t
+        .http()
+        .post(`/api/v1/admin/flag-share-alerts/${alertId}/resolve`)
+        .set(admin.auth)
+        .expect(409);
+      await t
+        .http()
+        .post('/api/v1/admin/flag-share-alerts/00000000-0000-4000-8000-000000000000/resolve')
+        .set(admin.auth)
+        .expect(404);
+
+      // The owner's own flag is still accepted.
+      expect((await submit(alice, aliceFlag)).body.correct).toBe(true);
+    });
+  });
+
   describe('helpers', () => {
     it('parseJobId and publicError', () => {
       const id = '0b2c8f4e-1a2b-4c3d-8e9f-0123456789ab';

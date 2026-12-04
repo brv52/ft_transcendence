@@ -17,6 +17,7 @@ import {
   AdminUserListQuery as AdminUserListQuerySchema,
   AdminUserUpdateDto as AdminUserUpdateSchema,
   AuditLogQuery as AuditLogQuerySchema,
+  FlagShareAlertQuery as FlagShareAlertQuerySchema,
 } from '@flaghub/shared';
 import { createZodDto } from 'nestjs-zod';
 import type { AuthUser } from '../auth/auth.types';
@@ -24,11 +25,13 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AdminUsersService } from './admin-users.service';
 import { AuditLogsService } from './audit-logs.service';
+import { FlagShareAlertsService } from './flag-share-alerts.service';
 
 class AdminUserListQuery extends createZodDto(AdminUserListQuerySchema) {}
 class AdminUserCreateDto extends createZodDto(AdminUserCreateSchema) {}
 class AdminUserUpdateDto extends createZodDto(AdminUserUpdateSchema) {}
 class AuditLogQuery extends createZodDto(AuditLogQuerySchema) {}
+class FlagShareAlertQuery extends createZodDto(FlagShareAlertQuerySchema) {}
 
 const uuid = new ParseUUIDPipe();
 
@@ -40,6 +43,7 @@ export class AdminController {
   constructor(
     private readonly users: AdminUsersService,
     private readonly auditLogs: AuditLogsService,
+    private readonly flagShareAlerts: FlagShareAlertsService,
   ) {}
 
   @Get('users')
@@ -76,5 +80,16 @@ export class AdminController {
   @Get('audit-logs')
   listAuditLogs(@Query() q: AuditLogQuery) {
     return this.auditLogs.list(q);
+  }
+
+  @Get('flag-share-alerts')
+  listFlagShareAlerts(@Query() q: FlagShareAlertQuery) {
+    return this.flagShareAlerts.list(q);
+  }
+
+  @Post('flag-share-alerts/:id/resolve')
+  @HttpCode(HttpStatus.OK)
+  resolveFlagShareAlert(@Param('id', uuid) id: string, @CurrentUser() actor: AuthUser) {
+    return this.flagShareAlerts.resolve(id, actor);
   }
 }
