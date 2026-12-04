@@ -1,0 +1,23 @@
+import { levelForXp } from '@flaghub/shared';
+import type { User } from '@prisma/client';
+
+export const fileUrl = (id: string | null | undefined): string | null =>
+  id ? `/api/v1/files/${id}` : null;
+
+/** The authenticated user's own view (never includes hashes or secrets). */
+export function toMeUser(u: User) {
+  return {
+    id: u.id,
+    email: u.email,
+    username: u.username,
+    role: u.role,
+    bio: u.bio,
+    country: u.country,
+    avatarUrl: fileUrl(u.avatarFileId),
+    xp: u.xp,
+    level: levelForXp(u.xp),
+    totpEnabled: u.totpEnabled,
+    createdAt: u.createdAt.toISOString(),
+  };
+}
+export type MeUser = ReturnType<typeof toMeUser>;
