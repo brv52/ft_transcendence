@@ -25,6 +25,8 @@ const integration = [
   'src/challenges/challenges.service.ts',
   'src/challenges/author-challenges.service.ts',
   'src/files/files.service.ts',
+  'src/instances/*.service.ts',
+  'src/redis/lock.ts',
 ];
 const common = [
   '!src/main.ts',

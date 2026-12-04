@@ -352,6 +352,8 @@ model Instance {
   error       String?
   expiresAt   DateTime
   createdAt   DateTime       @default(now())
+  /// Last status change; the sweep uses it to detect STARTING/STOPPING rows stuck without a result.
+  updatedAt   DateTime       @default(now()) @updatedAt
   stoppedAt   DateTime?
   challenge   Challenge      @relation(fields: [challengeId], references: [id], onDelete: Cascade)
   team        Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)

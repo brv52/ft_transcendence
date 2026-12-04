@@ -65,6 +65,10 @@ export const ConfigSchema = z
     INSTANCE_CPUS: z.coerce.number().positive().max(64).default(0.5),
     INSTANCE_PIDS: int(16, 100_000).default(128),
     INSTANCE_BLOCK_EGRESS: bool.default(true),
+    /** STARTING longer than this without a worker result → FAILED (§13.1). */
+    INSTANCE_START_TIMEOUT_SEC: int(10, 600).default(60),
+    /** Extends are allowed only once this little time is left. */
+    INSTANCE_EXTEND_WINDOW_SEC: int(60, 86_400).default(600),
   })
   .superRefine((c, ctx) => {
     if (c.INSTANCE_DEFAULT_TTL > c.INSTANCE_MAX_TTL) {

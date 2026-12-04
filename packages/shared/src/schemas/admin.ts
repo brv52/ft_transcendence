@@ -39,3 +39,15 @@ export const AuditLogQuery = PaginationQuery.extend({
   to: IsoDate.optional(),
 });
 export type AuditLogQuery = z.infer<typeof AuditLogQuery>;
+
+export const AdminInstanceListQuery = PaginationQuery.extend({
+  status: z.enum(['STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'FAILED']).optional(),
+  /** Shortcut for STARTING + RUNNING + STOPPING. */
+  active: z
+    .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+    .transform((v) => v === true || v === 'true' || v === '1')
+    .optional(),
+  teamId: z.string().uuid().optional(),
+  challengeId: z.string().uuid().optional(),
+});
+export type AdminInstanceListQuery = z.infer<typeof AdminInstanceListQuery>;

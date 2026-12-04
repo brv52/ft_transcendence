@@ -74,6 +74,9 @@ importers:
       argon2:
         specifier: 0.44.0
         version: 0.44.0
+      bullmq:
+        specifier: 6.7.6
+        version: 6.7.6(ioredis@5.11.1)
       cookie-parser:
         specifier: 1.4.7
         version: 1.4.7

@@ -5,6 +5,7 @@ import {
   AdminUserListQuery,
   AdminUserUpdateDto,
   AnnouncementCreateDto,
+  AdminInstanceListQuery,
   AuditLogQuery,
   canTransition,
   CategoryUpsertDto,
@@ -333,5 +334,20 @@ describe('list query schemas', () => {
     expect(q.from).toBeInstanceOf(Date);
     expect(q.pageSize).toBe(50);
     expect(AuditLogQuery.safeParse({ actorId: 'nope' }).success).toBe(false);
+  });
+
+  it('AdminInstanceListQuery parses the active flag from query strings and validates filters', () => {
+    expect(AdminInstanceListQuery.parse({ active: 'true' }).active).toBe(true);
+    expect(AdminInstanceListQuery.parse({ active: '1' }).active).toBe(true);
+    expect(AdminInstanceListQuery.parse({ active: 'false' }).active).toBe(false);
+    expect(AdminInstanceListQuery.parse({ active: false }).active).toBe(false);
+    expect(AdminInstanceListQuery.parse({}).active).toBeUndefined();
+    expect(AdminInstanceListQuery.safeParse({ active: 'yes' }).success).toBe(false);
+    expect(AdminInstanceListQuery.safeParse({ status: 'BOGUS' }).success).toBe(false);
+    expect(AdminInstanceListQuery.safeParse({ teamId: 'nope' }).success).toBe(false);
+    expect(AdminInstanceListQuery.parse({ status: 'RUNNING', page: '2' })).toMatchObject({
+      status: 'RUNNING',
+      page: 2,
+    });
   });
 });
