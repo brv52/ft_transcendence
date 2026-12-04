@@ -1,0 +1,22 @@
+// Files whose behaviour depends on Postgres/Redis are measured by the e2e suite; everything
+// else by unit tests. Together they cover all of src/.
+const integration = [
+  'src/**/*.controller.ts',
+  'src/auth/auth.service.ts',
+  'src/auth/refresh-token.service.ts',
+  'src/auth/session-version.service.ts',
+  'src/auth/lockout.service.ts',
+  'src/audit/audit.service.ts',
+  'src/prisma/prisma.service.ts',
+  'src/redis/redis.module.ts',
+];
+const common = ['!src/main.ts', '!src/**/*.module.ts', '!src/**/index.ts', '!src/**/*.types.ts'];
+module.exports = {
+  unit: [
+    'src/**/*.ts',
+    ...common,
+    ...integration.map((g) => `!${g}`),
+    'src/health/health.controller.ts',
+  ],
+  e2e: [...integration, '!src/health/health.controller.ts', 'src/redis/redis.module.ts'],
+};

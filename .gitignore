@@ -53,3 +53,4 @@ Thumbs.db
 .turbo/
 .cache/
 scripts/contributors.map
+coverage-e2e/
