@@ -5,9 +5,11 @@ import pino from 'pino';
 import type Redis from 'ioredis';
 import { parse as parseYaml } from 'yaml';
 import { DockerRuntime } from '../../src/docker-runtime';
+import { INSTANCE_LABELS } from '@flaghub/shared';
 import { InstanceService } from '../../src/instances';
 import { RedisPortPool } from '../../src/ports';
 import { waitForPort } from '../../src/probe';
+import { detectSandbox } from '../../src/profiles';
 import { buildTestImage, docker, newId, purge, redis, TEST_IMAGE } from './helpers';
 
 /**
@@ -76,33 +78,63 @@ describe('Orchestrator through the docker-socket-proxy (compose permissions)', (
     r.disconnect();
   });
 
-  it('allows the full instance lifecycle (images, networks, containers)', async () => {
+  it('allows the full lifecycle: images, networks (connect/disconnect), containers, logs, info', async () => {
     const ports = new RedisPortPool(r, [41300, 41301]);
     await ports.reset(new Map());
+    const profiles = {
+      sandbox: detectSandbox(await runtime.runtimes(), 'auto'),
+      machine: { memory: '64m', cpus: 0.25, pids: 64 },
+      attackbox: { memory: '64m', cpus: 0.25, pids: 64 },
+    };
     const svc = new InstanceService(
       runtime,
       ports,
-      { blockEgress: true, probeHost: '127.0.0.1', readyTimeoutMs: 15_000, waitForPort },
+      {
+        blockEgress: true,
+        probeHost: '127.0.0.1',
+        readyTimeoutMs: 15_000,
+        labReadyTimeoutMs: 15_000,
+        profiles,
+        waitForPort,
+      },
       pino({ level: 'silent' }),
     );
     const id = newId();
     created.push(id);
+    const host = (name: string, entry: boolean, networks: string[]) => ({
+      name,
+      image: TEST_IMAGE,
+      networks,
+      entry,
+      security: 'strict' as const,
+      readonlyRootfs: true,
+      expose: entry ? [{ port: 8080, protocol: 'tcp' as const, label: 'TCP' }] : [],
+    });
     const res = await svc.start({
       kind: 'start',
       instanceId: id,
-      image: TEST_IMAGE,
-      internalPort: 8080,
-      protocol: 'TCP',
+      teamId: newId(),
+      slug: 'proxy-test',
+      deploy: {
+        kind: 'lab',
+        security: 'strict',
+        ttl: null,
+        attackbox: true,
+        networks: ['dmz', 'internal'],
+        attackboxNetworks: ['dmz'],
+        hosts: [host('web', true, ['dmz', 'internal']), host('db', false, ['internal'])],
+      },
       env: { FLAG: 'FLAG{proxy}' },
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      readonlyRootfs: true,
       limits: { memory: '64m', cpus: 0.25, pids: 64 },
     });
-    expect((await runtime.listContainers()).map((c) => c.instanceId)).toContain(id);
+    expect(res.containers).toHaveLength(2);
+    expect(await runtime.listImages('flaghub/chal-')).toContain(TEST_IMAGE);
+    expect(await runtime.logs(res.containers[0]!.containerId, 1000)).toBe('');
     await svc.stop(id);
-    expect((await runtime.listContainers()).map((c) => c.instanceId)).not.toContain(id);
-    expect((await runtime.listNetworks()).map((n) => n.instanceId)).not.toContain(id);
-    expect(res.hostPort).toBeGreaterThan(0);
+    const left = await runtime.listContainers(INSTANCE_LABELS.marker);
+    expect(left.map((c) => c.labels[INSTANCE_LABELS.id])).not.toContain(id);
+    expect(res.endpoints[0]!.port).toBeGreaterThan(0);
   });
 
   it('refuses running commands, volumes and builds (no shell, no host data)', async () => {

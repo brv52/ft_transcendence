@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { INSTANCE_LABELS } from '@flaghub/shared';
+import { ATTACKBOX_LABELS, INSTANCE_LABELS } from '@flaghub/shared';
 import Docker from 'dockerode';
 import Redis from 'ioredis';
 
@@ -33,17 +33,53 @@ export function buildTestImage(): void {
   });
 }
 
+/**
+ * Stand-in attackbox: the real entrypoint contract (run "$@" when given, else the terminal on
+ * $TTYD_PORT) with busybox tools, and a `python3` shim so a shell "solve.py" exercises the checker.
+ */
+export const TEST_ATTACKBOX = 'flaghub/attackbox:orchtest';
+export function buildTestAttackbox(): void {
+  const dockerfile = [
+    'FROM alpine:3.20',
+    'RUN adduser -D -u 10002 hacker',
+    `RUN printf '#!/bin/sh\\nexec sh "$@"\\n' > /usr/local/bin/python3 && chmod +x /usr/local/bin/python3`,
+    `RUN printf '#!/bin/sh\\nif [ $# -gt 0 ]; then exec "$@"; fi\\nwhile true; do echo ttyd | nc -l -p "\${TTYD_PORT:-7681}"; done\\n' > /entrypoint && chmod +x /entrypoint`,
+    'USER hacker',
+    'ENTRYPOINT ["/entrypoint"]',
+  ].join('\n');
+  execFileSync('docker', ['build', '-q', '-t', TEST_ATTACKBOX, '-'], {
+    input: dockerfile,
+    stdio: ['pipe', 'ignore', 'inherit'],
+  });
+}
+
 export const newId = () => randomUUID();
 
-/** Removes every instance container/network created with one of `ids` (never touches others). */
+/**
+ * Removes every container/network created for one of `ids` (instance, attackbox or team ids;
+ * never touches anything else).
+ */
 export async function purge(d: Docker, ids: string[]): Promise<void> {
-  const filters = JSON.stringify({ label: [`${INSTANCE_LABELS.marker}=true`] });
-  for (const c of await d.listContainers({ all: true, filters })) {
-    if (ids.includes(c.Labels[INSTANCE_LABELS.id] ?? ''))
-      await d.getContainer(c.Id).remove({ force: true });
+  const keys = [
+    INSTANCE_LABELS.id,
+    ATTACKBOX_LABELS.id,
+    INSTANCE_LABELS.teamId,
+    'flaghub.test.owner',
+  ];
+  const mine = (labels: Record<string, string> | undefined) =>
+    keys.some((k) => ids.includes(labels?.[k] ?? ''));
+  for (const c of await d.listContainers({ all: true })) {
+    if (mine(c.Labels)) await d.getContainer(c.Id).remove({ force: true });
   }
-  for (const n of await d.listNetworks({ filters })) {
-    if (ids.includes(n.Labels?.[INSTANCE_LABELS.id] ?? '')) await d.getNetwork(n.Id).remove();
+  for (const n of await d.listNetworks()) {
+    if (!mine(n.Labels)) continue;
+    const info = (await d.getNetwork(n.Id).inspect()) as { Containers?: Record<string, unknown> };
+    for (const c of Object.keys(info.Containers ?? {}))
+      await d
+        .getNetwork(n.Id)
+        .disconnect({ Container: c, Force: true })
+        .catch(() => undefined);
+    await d.getNetwork(n.Id).remove();
   }
 }
 

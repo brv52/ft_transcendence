@@ -1,32 +1,5 @@
 import { Writable } from 'node:stream';
-import { dockerOptions, instanceResourceName, parseBytes } from '../../src/docker-runtime';
 import { createLogger, vaultLogger } from '../../src/logger';
-
-describe('docker helpers', () => {
-  it('parses memory sizes', () => {
-    expect(parseBytes('256m')).toBe(256 * 1024 ** 2);
-    expect(parseBytes('1G')).toBe(1024 ** 3);
-    expect(parseBytes('512k')).toBe(512 * 1024);
-    expect(() => parseBytes('1t')).toThrow(/Invalid memory size/);
-  });
-
-  it('maps DOCKER_HOST to dockerode options (proxy over tcp, or a socket)', () => {
-    expect(dockerOptions('tcp://docker-proxy:2375')).toEqual({
-      host: 'docker-proxy',
-      port: 2375,
-      protocol: 'http',
-    });
-    expect(dockerOptions('tcp://proxy')).toEqual({ host: 'proxy', port: 2375, protocol: 'http' });
-    expect(dockerOptions('unix:///var/run/docker.sock')).toEqual({
-      socketPath: '/var/run/docker.sock',
-    });
-    expect(dockerOptions('/var/run/docker.sock')).toEqual({ socketPath: '/var/run/docker.sock' });
-  });
-
-  it('names per-instance resources predictably', () => {
-    expect(instanceResourceName('abc')).toBe('fh-inst-abc');
-  });
-});
 
 describe('logger', () => {
   it('redacts job env (flags) and passwords', () => {

@@ -409,4 +409,27 @@ describe('Labs, deployments and checks (e2e)', () => {
       degraded: true,
     });
   });
+
+  it('a machine profile never reaches players without an admin: authors cannot change published challenges', async () => {
+    const author = await actor(t, 'author', { role: 'AUTHOR' });
+    const ch = await seedChallenge(t, { authorId: author.user.id, state: 'PUBLISHED' });
+    const machine = {
+      kind: 'single',
+      security: 'machine',
+      hosts: [{ name: 'box', image: 'flaghub/chal-x', expose: [{ port: 22, protocol: 'ssh' }] }],
+    };
+    await t
+      .http()
+      .put(`/api/v1/author/challenges/${ch.id}/deploy`)
+      .set(author.auth)
+      .send(machine)
+      .expect(403);
+    // Publishing is an admin route.
+    await t
+      .http()
+      .post(`/api/v1/admin/challenges/${ch.id}/state`)
+      .set(author.auth)
+      .send({ state: 'PUBLISHED' })
+      .expect(403);
+  });
 });

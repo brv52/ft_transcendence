@@ -10,7 +10,30 @@ describe('config', () => {
       INSTANCE_BLOCK_EGRESS: true,
       REAPER_INTERVAL_MS: 30_000,
       PROBE_HOST: 'host.docker.internal',
+      READY_TIMEOUT_MS: 30_000,
+      LAB_READY_TIMEOUT_MS: 60_000,
+      INSTANCE_MACHINE_RUNTIME: 'auto',
+      MACHINE_MEMORY: '512m',
+      MACHINE_CPUS: 1,
+      MACHINE_PIDS: 256,
+      ATTACKBOX_IMAGE: 'flaghub/attackbox:latest',
+      ATTACKBOX_IDLE_TIMEOUT: 1800,
     });
+  });
+
+  it('validates the machine and attackbox settings', () => {
+    expect(loadConfig({ INSTANCE_MACHINE_RUNTIME: 'runsc', MACHINE_CPUS: '2' })).toMatchObject({
+      INSTANCE_MACHINE_RUNTIME: 'runsc',
+      MACHINE_CPUS: 2,
+    });
+    for (const bad of [
+      { INSTANCE_MACHINE_RUNTIME: 'kata' },
+      { MACHINE_MEMORY: '512' },
+      { ATTACKBOX_IMAGE: 'kalilinux/kali:latest' },
+      { ATTACKBOX_IDLE_TIMEOUT: '5' },
+      { MACHINE_CPUS: '0' },
+    ])
+      expect(() => loadConfig(bad)).toThrow(ConfigError);
   });
 
   it('parses booleans, numbers and the port range', () => {
