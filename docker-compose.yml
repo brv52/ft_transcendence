@@ -118,6 +118,8 @@ services:
       CHALLENGES_DIR: /challenges
       UPLOADS_DIR: /uploads
       PUBLIC_HOST: ${PUBLIC_HOST_RESOLVED:-localhost}
+      # Only for load tests from a single machine (tests/load): real players have their own IPs.
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
     volumes:
       - approle-api:/approle:ro
       - uploads:/uploads
