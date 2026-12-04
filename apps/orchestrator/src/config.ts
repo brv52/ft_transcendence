@@ -5,6 +5,9 @@ const bool = z
   .transform((v) => v === true || v === 'true' || v === '1');
 const int = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
 
+const memory = z.string().regex(/^\d+[kmg]$/i, 'Expected e.g. "512m"');
+const cpus = z.coerce.number().positive().max(64);
+
 const portRange = z
   .string()
   .regex(/^\d{1,5}-\d{1,5}$/, 'Expected "<from>-<to>"')
@@ -35,7 +38,28 @@ export const ConfigSchema = z
     INSTANCE_BLOCK_EGRESS: bool.default(true),
     /** Where published instance ports are reachable from the orchestrator (readiness probe). */
     PROBE_HOST: z.string().min(1).default('host.docker.internal'),
-    READY_TIMEOUT_MS: int(1000, 120_000).default(20_000),
+    /** Readiness of single-host deployments; labs get LAB_READY_TIMEOUT_MS. */
+    READY_TIMEOUT_MS: int(1000, 120_000).default(30_000),
+    LAB_READY_TIMEOUT_MS: int(1000, 300_000).default(60_000),
+    /** Runtime of `machine` and attackbox containers: runsc when present (auto), else runc. */
+    INSTANCE_MACHINE_RUNTIME: z.enum(['auto', 'runsc', 'runc']).default('auto'),
+    MACHINE_MEMORY: memory.default('512m'),
+    MACHINE_CPUS: cpus.default(1),
+    MACHINE_PIDS: int(16, 100_000).default(256),
+    ATTACKBOX_IMAGE: z
+      .string()
+      .regex(/^flaghub\/attackbox(:[\w.-]+)?$/)
+      .default('flaghub/attackbox:latest'),
+    ATTACKBOX_MEMORY: memory.default('512m'),
+    ATTACKBOX_CPUS: cpus.default(1),
+    ATTACKBOX_PIDS: int(16, 100_000).default(256),
+    /** Seconds without a terminal session before an attackbox is stopped. */
+    ATTACKBOX_IDLE_TIMEOUT: int(60, 86_400).default(1800),
+    ATTACKBOX_MAX_TTL: int(60, 7 * 86_400).default(14_400),
+    /** Strict-profile limits of checker deployments (players' come with each start job). */
+    INSTANCE_MEMORY: memory.default('256m'),
+    INSTANCE_CPUS: cpus.default(0.5),
+    INSTANCE_PIDS: int(16, 100_000).default(128),
     REAPER_INTERVAL_MS: int(1000, 600_000).default(30_000),
     RECONCILE_INTERVAL_MS: int(5000, 3_600_000).default(300_000),
     WORKER_CONCURRENCY: int(1, 50).default(5),
