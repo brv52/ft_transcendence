@@ -31,6 +31,7 @@ const integration = [
   'src/realtime/presence.service.ts',
   'src/achievements/achievements.service.ts',
   'src/achievements/gamification.service.ts',
+  'src/announcements/*.service.ts',
 ];
 const common = [
   '!src/main.ts',

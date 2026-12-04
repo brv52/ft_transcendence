@@ -4,3 +4,4 @@ export * from './ctf';
 export * from './scoring';
 export * from './notifications';
 export * from './gamification';
+export * from './admin';

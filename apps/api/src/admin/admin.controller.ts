@@ -23,6 +23,7 @@ import { createZodDto } from 'nestjs-zod';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { AdminStatsService } from './admin-stats.service';
 import { AdminUsersService } from './admin-users.service';
 import { AuditLogsService } from './audit-logs.service';
 import { FlagShareAlertsService } from './flag-share-alerts.service';
@@ -44,7 +45,13 @@ export class AdminController {
     private readonly users: AdminUsersService,
     private readonly auditLogs: AuditLogsService,
     private readonly flagShareAlerts: FlagShareAlertsService,
+    private readonly statsService: AdminStatsService,
   ) {}
+
+  @Get('stats')
+  stats() {
+    return this.statsService.stats();
+  }
 
   @Get('users')
   listUsers(@Query() q: AdminUserListQuery) {
