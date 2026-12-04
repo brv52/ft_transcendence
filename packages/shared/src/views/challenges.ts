@@ -1,4 +1,11 @@
-import type { Difficulty, InstanceStatus, InstanceType } from '../constants/enums';
+import type {
+  ChallengeState,
+  Difficulty,
+  FlagType,
+  InstanceStatus,
+  InstanceType,
+  ScoringType,
+} from '../constants/enums';
 
 /** GET /challenges as a guest: titles only (§9). */
 export interface ChallengeCardGuest {
@@ -97,4 +104,50 @@ export interface InstanceView {
   expiresAt: string;
   createdAt: string;
   error: string | null;
+}
+
+export interface AuthorHintView {
+  id: string;
+  content: string;
+  cost: number;
+  order: number;
+}
+
+export interface AuthorFileView {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+  sha256: string;
+  url: string;
+}
+
+/** Author/admin view of a challenge: full configuration; a static flag only as `flagSet`. */
+export interface AuthorChallengeView {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  category: { id: string; slug: string; name: string };
+  difficulty: Difficulty;
+  state: ChallengeState;
+  author: { id: string; username: string } | null;
+  scoringType: ScoringType;
+  initialValue: number;
+  minimumValue: number;
+  decay: number;
+  flagType: FlagType;
+  flagSet: boolean;
+  flagRegex: string | null;
+  flagPrefix: string;
+  instanceType: InstanceType;
+  imageName: string | null;
+  internalPort: number | null;
+  instanceTtlSec: number | null;
+  readonlyRootfs: boolean;
+  hints: AuthorHintView[];
+  files: AuthorFileView[];
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   canTransition,
+  type AuthorChallengeView,
   type ChallengePatchDto,
   type ChallengeUpsertDto,
   type HintUpsertDto,
@@ -36,7 +37,7 @@ const fullInclude = {
 } satisfies Prisma.ChallengeInclude;
 
 /** Author/admin view: full configuration, but the static flag only as "set". */
-export function toAuthorView(c: FullChallenge) {
+export function toAuthorView(c: FullChallenge): AuthorChallengeView {
   return {
     id: c.id,
     slug: c.slug,
@@ -156,7 +157,7 @@ export class AuthorChallengesService {
     if (issues.length) throw AppException.badRequest('Invalid challenge configuration', issues);
   }
 
-  async listMine(user: AuthUser) {
+  async listMine(user: AuthUser): Promise<AuthorChallengeView[]> {
     const rows = await this.prisma.challenge.findMany({
       where: user.role === 'ADMIN' ? {} : { authorId: user.id },
       include: fullInclude,
@@ -165,7 +166,7 @@ export class AuthorChallengesService {
     return rows.map(toAuthorView);
   }
 
-  async get(id: string, user: AuthUser) {
+  async get(id: string, user: AuthUser): Promise<AuthorChallengeView> {
     return toAuthorView(await this.manageable(id, user));
   }
 
