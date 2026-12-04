@@ -15,6 +15,7 @@ import { AppException } from '../common/errors/app.exception';
 import { pageArgs, paginated } from '../common/http/pagination';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ScoringService } from '../scoring/scoring.service';
 import { isUniqueViolation, serializable } from '../prisma/transactions';
 import { generateInviteCode } from './invite-code';
 
@@ -38,6 +39,7 @@ export class TeamsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly scoring: ScoringService,
   ) {}
 
   private async maxTeamSize(db: Tx | PrismaService = this.prisma): Promise<number> {
@@ -71,7 +73,7 @@ export class TeamsService {
     const where: Prisma.TeamWhereInput = q.q
       ? { name: { contains: q.q, mode: 'insensitive' } }
       : {};
-    const [rows, total] = await Promise.all([
+    const [rows, total, board] = await Promise.all([
       this.prisma.team.findMany({
         where,
         orderBy: { name: 'asc' },
@@ -79,7 +81,9 @@ export class TeamsService {
         include: { _count: { select: { members: true, solves: true } } },
       }),
       this.prisma.team.count({ where }),
+      this.scoring.board(),
     ]);
+    const ranks = new Map(board.map((r) => [r.team.id, r]));
     return paginated(
       rows.map((t) => ({
         ...teamSummary(t),
@@ -87,6 +91,8 @@ export class TeamsService {
         avatarUrl: fileUrl(t.avatarFileId),
         memberCount: t._count.members,
         solveCount: t._count.solves,
+        score: ranks.get(t.id)?.score ?? 0,
+        rank: ranks.get(t.id)?.rank ?? null,
       })),
       total,
       q,
@@ -111,6 +117,8 @@ export class TeamsService {
       description: team.description,
       avatarUrl: fileUrl(team.avatarFileId),
       createdAt: team.createdAt.toISOString(),
+      score: (await this.scoring.teamRow(team.id))?.score ?? 0,
+      rank: (await this.scoring.teamRow(team.id))?.rank ?? null,
       members: team.members.map((m) => ({
         id: m.user.id,
         username: m.user.username,

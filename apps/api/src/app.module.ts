@@ -2,11 +2,15 @@ import { Module } from '@nestjs/common';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { CategoriesModule } from './categories/categories.module';
+import { ChallengesModule } from './challenges/challenges.module';
 import { CoreModule } from './core.module';
+import { CtfModule } from './ctf/ctf.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { GlobalRateLimitModule, RateLimitModule } from './rate-limit/rate-limit.module';
 import { RedisModule } from './redis/redis.module';
+import { ScoringModule } from './scoring/scoring.module';
 import { SecretsModule } from './secrets/secrets.module';
 import { TeamsModule } from './teams/teams.module';
 import { UsersModule } from './users/users.module';
@@ -26,6 +30,10 @@ import { UsersModule } from './users/users.module';
     TeamsModule,
     UsersModule,
     AdminModule,
+    CtfModule,
+    ScoringModule,
+    CategoriesModule,
+    ChallengesModule,
   ],
 })
 export class AppModule {}

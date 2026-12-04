@@ -18,6 +18,11 @@ const integration = [
   'src/users/*.service.ts',
   'src/admin/*.service.ts',
   'src/notifications/*.service.ts',
+  'src/ctf/*.service.ts',
+  'src/categories/*.service.ts',
+  'src/scoring/scoring.service.ts',
+  'src/challenges/challenges.service.ts',
+  'src/challenges/author-challenges.service.ts',
 ];
 const common = [
   '!src/main.ts',

@@ -332,7 +332,7 @@ describe('Teams (e2e)', () => {
       const all = await t.http().get('/api/v1/teams?pageSize=2').expect(200);
       expect(all.body).toMatchObject({ page: 1, pageSize: 2, total: 3 });
       expect(all.body.items.map((x: { name: string }) => x.name)).toEqual(['Alpha', 'Bravo']);
-      expect(all.body.items[0]).toMatchObject({ memberCount: 1, solveCount: 0 });
+      expect(all.body.items[0]).toMatchObject({ memberCount: 1, solveCount: 0, score: 0, rank: 1 });
       expect(JSON.stringify(all.body)).not.toMatch(/inviteCode/);
       const search = await t.http().get('/api/v1/teams?q=arl').expect(200);
       expect(search.body.items.map((x: { name: string }) => x.name)).toEqual(['Charlie']);
@@ -351,6 +351,7 @@ describe('Teams (e2e)', () => {
       expect(res.body.solves).toHaveLength(1);
       expect(res.body.solves[0].challenge.slug).toBe(ch.slug);
       expect(res.body).not.toHaveProperty('inviteCode');
+      expect(res.body).toMatchObject({ score: 499, rank: 1 }); // the draft solve does not count
       await t.http().get('/api/v1/teams/nope').expect(404);
     });
   });

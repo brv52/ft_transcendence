@@ -45,3 +45,11 @@ export async function actor(t: TestApp, username: string, opts: { role?: Role } 
   return { user, token: accessToken, auth: { Authorization: `Bearer ${accessToken}` } };
 }
 export type Actor = Awaited<ReturnType<typeof actor>>;
+
+/** Seeds a captain with a team; returns the actor plus team id. */
+export async function teamActor(t: TestApp, username: string, teamName = `${username}-team`) {
+  const a = await actor(t, username);
+  const res = await t.http().post('/api/v1/teams').set(a.auth).send({ name: teamName });
+  if (res.status !== 201) throw new Error(`team creation failed: ${res.status}`);
+  return { ...a, teamId: res.body.id as string, inviteCode: res.body.inviteCode as string };
+}
