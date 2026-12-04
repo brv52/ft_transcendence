@@ -9,6 +9,20 @@ x-vault-client: &vault-client
   VAULT_ADDR: https://vault:8200
   VAULT_CACERT: /certs/ca.crt
 
+# Instance limits the API enforces and hands to the orchestrator (non-secret, from .env).
+x-instance-settings: &instance-settings
+  INSTANCE_PORT_RANGE: ${INSTANCE_PORT_RANGE:-40000-40199}
+  INSTANCE_DEFAULT_TTL: ${INSTANCE_DEFAULT_TTL:-1800}
+  INSTANCE_MAX_TTL: ${INSTANCE_MAX_TTL:-7200}
+  INSTANCE_MAX_PER_TEAM: ${INSTANCE_MAX_PER_TEAM:-3}
+  INSTANCE_MAX_GLOBAL: ${INSTANCE_MAX_GLOBAL:-50}
+  INSTANCE_MEMORY: ${INSTANCE_MEMORY:-256m}
+  INSTANCE_CPUS: ${INSTANCE_CPUS:-0.5}
+  INSTANCE_PIDS: ${INSTANCE_PIDS:-128}
+  INSTANCE_BLOCK_EGRESS: ${INSTANCE_BLOCK_EGRESS:-true}
+  INSTANCE_START_TIMEOUT_SEC: ${INSTANCE_START_TIMEOUT_SEC:-60}
+  INSTANCE_EXTEND_WINDOW_SEC: ${INSTANCE_EXTEND_WINDOW_SEC:-600}
+
 services:
   # ---- One-shot: local CA + server certificate --------------------------------------------
   init:
@@ -108,9 +122,15 @@ services:
     <<: *svc
     build: { context: ., dockerfile: apps/api/Dockerfile, target: prod }
     image: flaghub/api:local
-    env_file: [{ path: .env, required: false }]
+    # Settings are passed one by one (no env_file): .env also holds the bootstrap admin password,
+    # which only vault-init may see. Every secret reaches the API through Vault.
     environment:
-      <<: *vault-client
+      <<: [*vault-client, *instance-settings]
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CTF_NAME: ${CTF_NAME:-FlagHub CTF}
+      HTTPS_PORT: ${HTTPS_PORT:-8443}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
       VAULT_ROLE_ID_FILE: /approle/role_id
       VAULT_SECRET_ID_FILE: /approle/secret_id
       DATABASE_HOST: postgres
@@ -140,9 +160,12 @@ services:
     <<: *svc
     build: { context: ., dockerfile: apps/orchestrator/Dockerfile, target: prod }
     image: flaghub/orchestrator:local
-    env_file: [{ path: .env, required: false }]
     environment:
       <<: *vault-client
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      INSTANCE_PORT_RANGE: ${INSTANCE_PORT_RANGE:-40000-40199}
+      INSTANCE_BLOCK_EGRESS: ${INSTANCE_BLOCK_EGRESS:-true}
       DOCKER_HOST: tcp://docker-proxy:2375
       VAULT_ROLE_ID_FILE: /approle/role_id
       VAULT_SECRET_ID_FILE: /approle/secret_id
