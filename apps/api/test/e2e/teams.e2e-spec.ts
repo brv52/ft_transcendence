@@ -32,11 +32,14 @@ describe('Teams (e2e)', () => {
         description: 'd',
         categoryId: category.id,
         difficulty: 'EASY',
-        flagType: 'STATIC',
         state: 'PUBLISHED',
+        flags: { create: [{ name: 'flag', label: 'Flag', type: 'STATIC', hash: 'x' }] },
       },
+      include: { flags: true },
     });
-    await t.prisma.solve.create({ data: { challengeId: ch.id, teamId, userId } });
+    await t.prisma.solve.create({
+      data: { challengeId: ch.id, challengeFlagId: ch.flags[0]!.id, teamId, userId },
+    });
     return ch;
   }
 

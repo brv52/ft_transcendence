@@ -125,7 +125,7 @@ describe('Achievements and gamification (e2e)', () => {
     const b = await teamActor(t, 'bob');
     const ch = await seedChallenge(t, {
       instanceType: 'HTTP',
-      imageName: 'flaghub/x:1',
+      imageName: 'flaghub/chal-x:1',
       internalPort: 80,
     });
     const instance = (teamId: string, userId: string, minutesAgo: number) =>

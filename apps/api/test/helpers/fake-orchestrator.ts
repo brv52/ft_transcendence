@@ -9,6 +9,10 @@ import { e2eEnv } from './e2e-env';
 export class FakeOrchestrator {
   readonly jobs: { id: string; data: InstanceJob }[] = [];
   mode: 'ok' | 'fail' = 'ok';
+  /** Images the fake Docker host has (inspect/images RPC jobs). */
+  images = new Set<string>();
+  /** When false, RPC jobs (inspect/images) are never answered, as if the orchestrator hung. */
+  answerRpc = true;
   failReason = 'NOT_READY: port did not accept connections in time';
   private nextPort = 42000;
   private readonly worker: Worker;
@@ -28,16 +32,51 @@ export class FakeOrchestrator {
   private async process(job: Job) {
     const data = job.data as InstanceJob;
     this.jobs.push({ id: job.id!, data });
+    if (data.kind === 'inspect' || data.kind === 'images') {
+      if (!this.answerRpc) await new Promise((r) => setTimeout(r, 10_000));
+      return data.kind === 'inspect'
+        ? {
+            ok: true,
+            kind: 'inspect',
+            images: Object.fromEntries(data.images.map((i) => [i, this.images.has(i)])),
+          }
+        : { ok: true, kind: 'images', images: [...this.images] };
+    }
     if (data.kind === 'stop')
       return { ok: true, kind: 'stop', instanceId: data.instanceId, stopped: true };
+    if (data.kind === 'attackbox:stop')
+      return { ok: true, kind: 'attackbox:stop', attackboxId: data.attackboxId, stopped: true };
+    if (data.kind === 'attackbox:start') {
+      if (this.mode === 'fail') throw new Error(this.failReason);
+      return {
+        ok: true,
+        kind: 'attackbox:start',
+        attackboxId: data.attackboxId,
+        containerId: `abx-${data.attackboxId.slice(0, 8)}`,
+        ips: [{ network: `fh-term-${data.teamId}`, ip: '172.30.0.2' }],
+      };
+    }
     if (this.mode === 'fail') throw new Error(this.failReason);
+    const id = data.instanceId;
     return {
       ok: true,
       kind: 'start',
-      instanceId: data.instanceId,
-      containerId: `ctr-${data.instanceId.slice(0, 8)}`,
-      networkId: 'net-x',
-      hostPort: this.nextPort++,
+      instanceId: id,
+      containers: data.deploy.hosts.map((h) => ({
+        hostName: h.name,
+        containerId: `ctr-${id.slice(0, 8)}-${h.name}`,
+      })),
+      networks: data.deploy.networks.map((n) => `net-${id.slice(0, 8)}-${n}`),
+      endpoints: data.deploy.hosts.flatMap((h) =>
+        h.expose.map((e) => ({
+          hostName: h.name,
+          port: this.nextPort++,
+          internalPort: e.port,
+          protocol: e.protocol,
+          label: e.label,
+          ...(e.user ? { user: e.user } : {}),
+        })),
+      ),
     };
   }
 
@@ -61,6 +100,8 @@ export class FakeOrchestrator {
   reset() {
     this.jobs.length = 0;
     this.mode = 'ok';
+    this.answerRpc = true;
+    this.images.clear();
   }
 
   close() {

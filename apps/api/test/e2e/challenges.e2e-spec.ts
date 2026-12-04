@@ -34,8 +34,11 @@ describe('Challenges (e2e)', () => {
         flagSet: true,
       });
       expect(JSON.stringify(res.body)).not.toContain('s3cret');
-      const row = await t.prisma.challenge.findUniqueOrThrow({ where: { id: res.body.id } });
-      expect(row.flagHash).toMatch(/^[0-9a-f]{64}$/);
+      const row = await t.prisma.challengeFlag.findFirstOrThrow({
+        where: { challengeId: res.body.id },
+      });
+      expect(row).toMatchObject({ name: 'flag', type: 'STATIC' });
+      expect(row.hash).toMatch(/^[0-9a-f]{64}$/);
       expect(await t.prisma.auditLog.count({ where: { action: 'CHALLENGE_CREATE' } })).toBe(1);
     });
 
@@ -100,7 +103,7 @@ describe('Challenges (e2e)', () => {
         .expect(200);
       expect(re.body).toMatchObject({ flagType: 'REGEX', flagRegex: '^FLAG\\{.+\\}$' });
       expect(
-        (await t.prisma.challenge.findUniqueOrThrow({ where: { id: ch.id } })).flagHash,
+        (await t.prisma.challengeFlag.findFirstOrThrow({ where: { challengeId: ch.id } })).hash,
       ).toBeNull();
       // a regex-only patch is still RE2-validated
       await t.http().patch(url).set(author.auth).send({ flagRegex: '(?=x)' }).expect(400);

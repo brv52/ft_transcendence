@@ -71,7 +71,9 @@ describe('Instances (e2e)', () => {
     t.http().get(`/api/v1/challenges/${id}/instance`).set(a.auth);
   const stop = (a: Actor, id: string) =>
     t.http().delete(`/api/v1/challenges/${id}/instance`).set(a.auth);
-  const row = (id: string) => t.prisma.instance.findUniqueOrThrow({ where: { id } });
+  const row = (id: string) =>
+    t.prisma.instance.findUniqueOrThrow({ where: { id }, include: { containers: true } });
+  const portOf = (r: { endpoints: unknown }) => (r.endpoints as { port: number }[])[0]!.port;
   const running = (id: string) =>
     eventually(async () => ((await row(id)).status === 'RUNNING' ? row(id) : null));
   const stateEntry = async (id: string) =>
@@ -81,7 +83,6 @@ describe('Instances (e2e)', () => {
     it('enqueues a hardened start job, then turns RUNNING with a connection string once the worker reports', async () => {
       const ch = await instanceChallenge({
         flagType: 'DYNAMIC',
-        flagHash: null,
         instanceTtlSec: 900,
       });
       const res = await start(alice, ch.id).expect(202);
@@ -97,22 +98,37 @@ describe('Instances (e2e)', () => {
       expect(expiresIn).toBeLessThanOrEqual(900_000);
 
       const r = await running(res.body.id);
-      expect(r.hostPort).toBeGreaterThanOrEqual(42000);
-      expect(r.containerId).toMatch(/^ctr-/);
+      expect(portOf(r)).toBeGreaterThanOrEqual(42000);
+      expect(r.containers).toEqual([
+        expect.objectContaining({ hostName: 'main', containerId: expect.stringMatching(/^ctr-/) }),
+      ]);
+      expect(r.kind).toBe('SINGLE');
 
       const job = orch.startJob(res.body.id)!;
       expect(job).toMatchObject({
-        image: 'flaghub/chal-web:latest',
-        internalPort: 8080,
-        protocol: 'HTTP',
-        readonlyRootfs: false,
+        teamId: alice.teamId,
+        slug: ch.slug,
+        deploy: {
+          kind: 'single',
+          hosts: [
+            {
+              name: 'main',
+              image: 'flaghub/chal-web:latest',
+              security: 'strict',
+              readonlyRootfs: false,
+              expose: [{ port: 8080, protocol: 'http' }],
+            },
+          ],
+        },
         limits: { memory: '256m', cpus: 0.5, pids: 128 },
       });
-      // The per-team dynamic flag is injected and is the one the submit endpoint accepts.
-      expect(job.env.FLAG).toBe(t.app.get(FlagService).dynamicFlag(ch, alice.teamId));
-      expect(orch.jobs.find((j) => j.data.instanceId === res.body.id)!.id).toBe(
-        `start-${res.body.id}`,
-      );
+      // The per-team dynamic flag is injected (v1 derivation for the flag named "flag").
+      expect(job.env).toEqual({
+        FLAG: t.app.get(FlagService).dynamicFlag(ch, 'flag', alice.teamId),
+      });
+      expect(
+        orch.jobs.find((j) => 'instanceId' in j.data && j.data.instanceId === res.body.id)!.id,
+      ).toBe(`start-${res.body.id}`);
 
       const view = (await get(alice, ch.id).expect(200)).body;
       // Another team sees no instance for the same challenge.
@@ -121,8 +137,8 @@ describe('Instances (e2e)', () => {
       expect(view).toMatchObject({
         status: 'RUNNING',
         host: 'localhost',
-        port: r.hostPort,
-        connection: `http://localhost:${r.hostPort}`,
+        port: portOf(r),
+        connection: `http://localhost:${portOf(r)}`,
         error: null,
       });
       expect(await stateEntry(res.body.id)).toEqual({ s: 'RUNNING', e: r.expiresAt.getTime() });
@@ -130,7 +146,7 @@ describe('Instances (e2e)', () => {
       expect(events[1]).toMatchObject({
         teamId: alice.teamId,
         instanceId: res.body.id,
-        port: r.hostPort,
+        port: portOf(r),
         host: 'localhost',
       });
 
@@ -144,15 +160,15 @@ describe('Instances (e2e)', () => {
         instanceType: 'TCP',
         internalPort: 1337,
         readonlyRootfs: true,
-        instanceTtlSec: 86_400,
+        // above INSTANCE_MAX_TTL of the test env (3600): capped at start
+        instanceTtlSec: 7200,
       });
       const res = await start(alice, ch.id).expect(202);
       const r = await running(res.body.id);
-      expect((await get(alice, ch.id)).body.connection).toBe(`nc localhost ${r.hostPort}`);
+      expect((await get(alice, ch.id)).body.connection).toBe(`nc localhost ${portOf(r)}`);
       expect(orch.startJob(res.body.id)).toMatchObject({
-        protocol: 'TCP',
         env: {},
-        readonlyRootfs: true,
+        deploy: { hosts: [{ readonlyRootfs: true, expose: [{ port: 1337, protocol: 'tcp' }] }] },
       });
       expect(r.expiresAt.getTime() - r.createdAt.getTime()).toBeLessThanOrEqual(3600_000 + 1000);
     });
@@ -333,9 +349,11 @@ describe('Instances (e2e)', () => {
           ok: true,
           kind: 'start',
           instanceId: res.body.id,
-          containerId: 'c',
-          networkId: 'n',
-          hostPort: 1,
+          containers: [{ hostName: 'main', containerId: 'c' }],
+          networks: ['n'],
+          endpoints: [
+            { hostName: 'main', port: 1, internalPort: 80, protocol: 'http', label: 'Web' },
+          ],
         }),
       );
       await eventually(async () => orch.jobs.find((j) => j.id === `stop-${res.body.id}-late`));
@@ -346,9 +364,9 @@ describe('Instances (e2e)', () => {
         ok: true,
         kind: 'start',
         instanceId: res.body.id,
-        containerId: 'c',
-        networkId: 'n',
-        hostPort: 1,
+        containers: [{ hostName: 'main', containerId: 'c' }],
+        networks: ['n'],
+        endpoints: [],
       });
       await sync.onCompleted('weird-id', {});
       await new Promise((r) => setTimeout(r, 200));
@@ -372,7 +390,7 @@ describe('Instances (e2e)', () => {
       const res = await start(alice, ch.id).expect(202);
       // updatedAt is @updatedAt: set it with raw SQL so Prisma does not overwrite it.
       await t.prisma
-        .$executeRaw`UPDATE "Instance" SET "updatedAt" = now() - interval '2 minutes' WHERE id = ${res.body.id}::uuid`;
+        .$executeRaw`UPDATE "Instance" SET "updatedAt" = now() - interval '5 minutes' WHERE id = ${res.body.id}::uuid`;
       await sync.sweep();
       const r = await row(res.body.id);
       expect(r).toMatchObject({ status: 'FAILED', error: 'START_TIMEOUT' });
@@ -387,9 +405,11 @@ describe('Instances (e2e)', () => {
       const r = await running(res.body.id);
       // Simulate the API missing the event: back to STARTING, aged past the timeout.
       await t.prisma
-        .$executeRaw`UPDATE "Instance" SET status = 'STARTING', "updatedAt" = now() - interval '2 minutes' WHERE id = ${res.body.id}::uuid`;
+        .$executeRaw`UPDATE "Instance" SET status = 'STARTING', "updatedAt" = now() - interval '5 minutes' WHERE id = ${res.body.id}::uuid`;
       await Promise.all([sync.sweep(), sync.sweep()]);
-      expect(await row(res.body.id)).toMatchObject({ status: 'RUNNING', hostPort: r.hostPort });
+      const after = await row(res.body.id);
+      expect(after.status).toBe('RUNNING');
+      expect(portOf(after)).toBe(portOf(r));
     });
 
     it('applies a failed start job found by the sweep', async () => {
@@ -399,7 +419,7 @@ describe('Instances (e2e)', () => {
       const res = await start(alice, ch.id).expect(202);
       await eventually(async () => (await row(res.body.id)).status === 'FAILED');
       await t.prisma
-        .$executeRaw`UPDATE "Instance" SET status = 'STARTING', error = NULL, "updatedAt" = now() - interval '2 minutes' WHERE id = ${res.body.id}::uuid`;
+        .$executeRaw`UPDATE "Instance" SET status = 'STARTING', error = NULL, "updatedAt" = now() - interval '5 minutes' WHERE id = ${res.body.id}::uuid`;
       await sync.sweep();
       expect(await row(res.body.id)).toMatchObject({ status: 'FAILED', error: 'START_FAILED' });
     });
@@ -530,7 +550,7 @@ describe('Instances (e2e)', () => {
     it("submitting team A's injected flag as team B is 'incorrect' and raises an alert admins can resolve", async () => {
       const admin = await actor(t, 'root', { role: 'ADMIN' });
       const bob = await teamActor(t, 'bob');
-      const ch = await instanceChallenge({ flagType: 'DYNAMIC', flagHash: null });
+      const ch = await instanceChallenge({ flagType: 'DYNAMIC' });
       const a = await start(alice, ch.id).expect(202);
       await running(a.body.id);
       const aliceFlag = orch.startJob(a.body.id)!.env.FLAG!;

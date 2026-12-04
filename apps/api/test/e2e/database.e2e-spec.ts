@@ -34,9 +34,10 @@ describe('Database schema & PrismaService (e2e)', () => {
         description: '',
         categoryId: (await category()).id,
         difficulty: 'EASY',
-        flagType: 'STATIC',
+        flags: { create: [{ name: 'flag', label: 'Flag', type: 'STATIC', hash: 'x' }] },
         ...extra,
       },
+      include: { flags: true },
     });
 
   const team = (name: string) =>
@@ -95,19 +96,48 @@ describe('Database schema & PrismaService (e2e)', () => {
     ).rejects.toMatchObject({ code: 'P2002' });
   });
 
-  it('a team solves a challenge at most once', async () => {
+  it('a team captures each flag at most once (but several flags of one challenge)', async () => {
     const [u, t, c] = [await user('dave'), await team('Solvers'), await challenge()];
-    await prisma.solve.create({ data: { challengeId: c.id, teamId: t.id, userId: u.id } });
+    const flag = c.flags[0]!;
+    const solve = (challengeFlagId: string) =>
+      prisma.solve.create({
+        data: { challengeId: c.id, challengeFlagId, teamId: t.id, userId: u.id },
+      });
+    await solve(flag.id);
+    await expect(solve(flag.id)).rejects.toMatchObject({ code: 'P2002' });
+    const root = await prisma.challengeFlag.create({
+      data: { challengeId: c.id, name: 'root', label: 'Root', type: 'STATIC', hash: 'y' },
+    });
+    await expect(solve(root.id)).resolves.toMatchObject({ challengeFlagId: root.id });
     await expect(
-      prisma.solve.create({ data: { challengeId: c.id, teamId: t.id, userId: u.id } }),
+      prisma.challengeFlag.create({
+        data: { challengeId: c.id, name: 'root', label: 'Dup', type: 'STATIC', hash: 'z' },
+      }),
     ).rejects.toMatchObject({ code: 'P2002' });
+  });
+
+  it('a team completes a challenge once; one active attackbox per team', async () => {
+    const [u, t, c] = [await user('gina'), await team('Pwners'), await challenge()];
+    const done = () =>
+      prisma.challengeCompletion.create({
+        data: { challengeId: c.id, teamId: t.id, userId: u.id },
+      });
+    await done();
+    await expect(done()).rejects.toMatchObject({ code: 'P2002' });
+    const box = (status: 'STARTING' | 'RUNNING' | 'STOPPED') =>
+      prisma.attackbox.create({
+        data: { teamId: t.id, startedById: u.id, status, expiresAt: new Date(Date.now() + 60_000) },
+      });
+    await box('RUNNING');
+    await expect(box('STARTING')).rejects.toMatchObject({ code: 'P2002' });
+    await expect(box('STOPPED')).resolves.toBeTruthy();
   });
 
   it('allows only one active instance per (challenge, team) — partial unique index', async () => {
     const [u, t, c] = [
       await user('erin'),
       await team('Inst'),
-      await challenge({ flagType: 'DYNAMIC', instanceType: 'HTTP' }),
+      await challenge({ deployKind: 'SINGLE' }),
     ];
     const base = {
       challengeId: c.id,

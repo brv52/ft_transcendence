@@ -205,6 +205,7 @@ describe('Realtime / WebSocket (e2e)', () => {
         challengeId: ch1.id,
         username: 'alice',
         points: r1.body.points,
+        flagName: 'flag',
       });
       expect(await notif).toMatchObject({
         type: 'SOLVE',
@@ -466,7 +467,6 @@ describe('Realtime / WebSocket (e2e)', () => {
       const bob = await teamActor(t, 'bob');
       const ch = await seedChallenge(t, {
         flagType: 'DYNAMIC',
-        flagHash: null,
         instanceType: 'HTTP',
         imageName: 'flaghub/chal-x:latest',
         internalPort: 80,
@@ -481,7 +481,7 @@ describe('Realtime / WebSocket (e2e)', () => {
         },
       });
       const { FlagService } = await import('../../src/challenges/flag.service');
-      const aliceFlag = t.app.get(FlagService).dynamicFlag(ch, alice.teamId);
+      const aliceFlag = t.app.get(FlagService).dynamicFlag(ch, 'flag', alice.teamId);
       const sr = await connect(root.token);
       const alert = next(sr, 'admin:flag-share');
       await submit(bob, ch.id, aliceFlag).expect(200);

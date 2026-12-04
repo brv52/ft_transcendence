@@ -24,7 +24,17 @@ describe('Flag submission (e2e)', () => {
       alreadySolved: false,
     });
     const ok = await submit(a.auth, ch.id, ' FLAG{test} ').expect(200);
-    expect(ok.body).toEqual({ correct: true, alreadySolved: false, points: 499, firstBlood: true });
+    expect(ok.body).toEqual({
+      correct: true,
+      alreadySolved: false,
+      points: 499,
+      firstBlood: true,
+      flagName: 'flag',
+      flagLabel: 'Flag',
+      // A single-flag challenge is completed by its only flag.
+      challengeCompleted: true,
+      completionFirstBlood: true,
+    });
     const subs = await t.prisma.submission.findMany({ orderBy: { createdAt: 'asc' } });
     expect(subs.map((s) => s.correct)).toEqual([false, true]);
     expect(
@@ -36,6 +46,8 @@ describe('Flag submission (e2e)', () => {
     expect((await submit(a.auth, ch.id, 'FLAG{test}').expect(200)).body).toEqual({
       correct: true,
       alreadySolved: true,
+      flagName: 'flag',
+      flagLabel: 'Flag',
     });
     expect(await t.prisma.solve.count()).toBe(1);
   });
@@ -124,7 +136,7 @@ describe('Flag submission (e2e)', () => {
         },
       });
       const flags = t.app.get(FlagService);
-      const aliceFlag = flags.dynamicFlag(ch, a.teamId);
+      const aliceFlag = flags.dynamicFlag(ch, 'flag', a.teamId);
       const shared = await submit(b.auth, ch.id, aliceFlag).expect(200);
       expect(shared.body).toEqual({ correct: false, alreadySolved: false });
       const alerts = await t.prisma.flagShareAlert.findMany();
@@ -136,9 +148,9 @@ describe('Flag submission (e2e)', () => {
         }),
       ]);
       expect((await submit(a.auth, ch.id, aliceFlag)).body.correct).toBe(true);
-      expect((await submit(b.auth, ch.id, flags.dynamicFlag(ch, b.teamId))).body.correct).toBe(
-        true,
-      );
+      expect(
+        (await submit(b.auth, ch.id, flags.dynamicFlag(ch, 'flag', b.teamId))).body.correct,
+      ).toBe(true);
     });
 
     it('random wrong flags do not raise alerts', async () => {
@@ -203,6 +215,8 @@ describe('Flag submission (e2e)', () => {
       expect((await submit(root.auth, ch.id, 'FLAG{test}').expect(200)).body).toEqual({
         correct: true,
         alreadySolved: false,
+        flagName: 'flag',
+        flagLabel: 'Flag',
       });
       expect(await t.prisma.solve.count()).toBe(0);
       expect(await t.prisma.submission.count()).toBe(0);

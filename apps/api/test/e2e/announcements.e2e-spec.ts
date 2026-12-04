@@ -132,6 +132,8 @@ describe('Announcements and admin stats (e2e)', () => {
       users: { total: 2, banned: 1, online: 1 },
       teams: 0,
       challenges: { published: 0, inReview: 0 },
+      activeAttackboxes: 0,
+      sandbox: null,
       solves: 0,
       submissions: { lastHour: 0, correctLastHour: 0 },
       activeInstances: 0,

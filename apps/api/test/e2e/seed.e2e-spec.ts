@@ -46,7 +46,7 @@ describe('Seed (e2e)', () => {
   it('creates reference data, CtfConfig and the bootstrap admin on an empty DB', async () => {
     const report = await seeder().run();
     expect(report).toEqual({
-      categories: 6,
+      categories: DEFAULT_CATEGORIES.length,
       achievements: totalAchievements,
       ctfConfigCreated: true,
       admin: 'created',
@@ -54,7 +54,7 @@ describe('Seed (e2e)', () => {
       challenges: { created: 0, skipped: 0, errors: 1 },
       demoSolves: 0,
     });
-    expect(await t.prisma.category.count()).toBe(6);
+    expect(await t.prisma.category.count()).toBe(DEFAULT_CATEGORIES.length);
     expect(await t.prisma.achievement.count()).toBe(totalAchievements);
     expect(
       await t.prisma.achievement.findUnique({ where: { code: 'CATEGORY_MASTER_WEB' } }),

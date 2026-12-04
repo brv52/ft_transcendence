@@ -1,5 +1,8 @@
+import { readDeploy } from '@flaghub/shared';
 import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ChallengeImportService } from '../../src/challenges/challenge-import.service';
 import { FlagService } from '../../src/challenges/flag.service';
@@ -50,10 +53,13 @@ describe('Challenge importer (e2e)', () => {
 
     // STATIC flags are stored only as an HMAC of the real value; the plaintext never lands in a column.
     for (const [slug, value] of Object.entries(STATIC_FLAGS)) {
-      const c = await t.prisma.challenge.findUniqueOrThrow({ where: { slug } });
-      expect(c.flagType).toBe('STATIC');
-      expect(c.flagHash).toBe(flags.hashStatic(value));
-      expect(c.flagRegex).toBeNull();
+      const c = await t.prisma.challenge.findUniqueOrThrow({
+        where: { slug },
+        include: { flags: true },
+      });
+      expect(c.flags).toHaveLength(1);
+      expect(c.flags[0]).toMatchObject({ name: 'flag', type: 'STATIC', regex: null, envVar: null });
+      expect(c.flags[0]!.hash).toBe(flags.hashStatic(value));
       expect(c.state).toBe('PUBLISHED');
       expect(c.publishedAt).not.toBeNull();
       expect(c.authorId).toBe(admin.user.id); // manifest "author: admin" resolves to the user
@@ -61,12 +67,18 @@ describe('Challenge importer (e2e)', () => {
 
     // DYNAMIC challenges carry no stored flag but do get an instance image and port.
     for (const slug of DYNAMIC_SLUGS) {
-      const c = await t.prisma.challenge.findUniqueOrThrow({ where: { slug } });
-      expect(c.flagType).toBe('DYNAMIC');
-      expect(c.flagHash).toBeNull();
-      expect(c.imageName).toBe(`flaghub/chal-${slug}:latest`);
-      expect(c.internalPort).toBeGreaterThan(0);
-      expect(c.instanceType).not.toBe('NONE');
+      const c = await t.prisma.challenge.findUniqueOrThrow({
+        where: { slug },
+        include: { flags: true },
+      });
+      expect(c.flags).toEqual([
+        expect.objectContaining({ name: 'flag', type: 'DYNAMIC', hash: null, envVar: 'FLAG' }),
+      ]);
+      expect(c.deployKind).toBe('SINGLE');
+      const d = readDeploy(c.deploySpec);
+      expect(d.hosts).toHaveLength(1);
+      expect(d.hosts[0]).toMatchObject({ name: 'main', image: `flaghub/chal-${slug}:latest` });
+      expect(d.hosts[0]!.expose[0]!.port).toBeGreaterThan(0);
     }
 
     // Files declared in the manifests are attached with a correct sha256; SOLUTION.md is never a File.
@@ -151,6 +163,156 @@ describe('Challenge importer (e2e)', () => {
       created: [],
       updated: [],
       errors: [{ slug: '*', message: 'Challenges directory not found' }],
+    });
+  });
+
+  describe('challenge.yml schema 2', () => {
+    let dir: string;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'fh-import-'));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    const write = (slug: string, yml: string, extra: Record<string, string> = {}) => {
+      mkdirSync(join(dir, slug), { recursive: true });
+      writeFileSync(join(dir, slug, 'challenge.yml'), yml);
+      for (const [name, content] of Object.entries(extra))
+        writeFileSync(join(dir, slug, name), content);
+    };
+    const machine = (flags: string) => `schema: 2
+slug: machine-test
+title: Machine Test
+category: misc
+difficulty: MEDIUM
+description: Pwn it.
+state: PUBLISHED
+flags:
+${flags}
+deploy:
+  kind: single
+  security: machine
+  hosts:
+    - name: box
+      image: flaghub/chal-machine-test
+      expose:
+        - { port: 80, protocol: http }
+        - { port: 22, protocol: ssh, user: keeper }
+checker: solve.py
+`;
+    const userRoot = `  - { name: user, type: DYNAMIC, env: FLAG_USER, scoring: { type: DYNAMIC, initial: 200, minimum: 50, decay: 10 } }
+  - { name: root, label: Root shell, type: DYNAMIC, env: FLAG_ROOT }
+`;
+
+    it('imports flags and the deployment; a re-sync keeps flags (and their solves) by name', async () => {
+      write('machine-test', machine(userRoot), { 'solve.py': 'print(1)' });
+      const first = await importer.importAll(dir, { mode: 'sync' });
+      expect(first).toMatchObject({ created: ['machine-test'], errors: [] });
+      const c = await t.prisma.challenge.findUniqueOrThrow({
+        where: { slug: 'machine-test' },
+        include: { flags: { orderBy: { order: 'asc' } } },
+      });
+      expect(c).toMatchObject({
+        deployKind: 'SINGLE',
+        security: 'MACHINE',
+        attackboxEnabled: false,
+      });
+      expect(c.flags.map((f) => [f.name, f.label, f.envVar, f.initialValue, f.decay])).toEqual([
+        ['user', 'User', 'FLAG_USER', 200, 10],
+        ['root', 'Root shell', 'FLAG_ROOT', 500, 20],
+      ]);
+      expect(readDeploy(c.deploySpec).hosts[0]!.expose[1]).toEqual({
+        port: 22,
+        protocol: 'ssh',
+        label: 'SSH',
+        user: 'keeper',
+      });
+
+      // Solve "user", then re-sync with a relabelled user flag and a new bonus flag.
+      const team = await t.prisma.team.create({
+        data: { name: 'T', slug: 't', inviteCode: 'TTTTTTTTTTTT' },
+      });
+      const u = await actor(t, 'solver');
+      const userFlag = c.flags[0]!;
+      await t.prisma.solve.create({
+        data: {
+          challengeId: c.id,
+          challengeFlagId: userFlag.id,
+          teamId: team.id,
+          userId: u.user.id,
+        },
+      });
+      write(
+        'machine-test',
+        machine(`  - { name: user, label: User shell, type: DYNAMIC, env: FLAG_USER }
+  - { name: root, type: DYNAMIC, env: FLAG_ROOT }
+  - { name: bonus, type: STATIC, value: 'FLAG{b0nus}' }
+`),
+        { 'solve.py': 'print(1)' },
+      );
+      expect(await importer.importAll(dir, { mode: 'sync' })).toMatchObject({
+        updated: ['machine-test'],
+        errors: [],
+      });
+      const after = await t.prisma.challengeFlag.findMany({
+        where: { challengeId: c.id },
+        orderBy: { order: 'asc' },
+      });
+      expect(after.map((f) => f.name)).toEqual(['user', 'root', 'bonus']);
+      expect(after[0]).toMatchObject({ id: userFlag.id, label: 'User shell' });
+      expect(after[2]!.hash).toBe(flags.hashStatic('FLAG{b0nus}'));
+      expect(await t.prisma.solve.count({ where: { challengeFlagId: userFlag.id } })).toBe(1);
+
+      // Removing a flag that has solves is refused; the challenge stays as it was.
+      write('machine-test', machine('  - { name: root, type: DYNAMIC, env: FLAG_ROOT }\n'), {
+        'solve.py': 'x',
+      });
+      const refused = await importer.importAll(dir, { mode: 'sync' });
+      expect(refused.errors).toEqual([
+        { slug: 'machine-test', message: 'flags: "user" has solves and cannot be removed' },
+      ]);
+      expect(await t.prisma.challengeFlag.count({ where: { challengeId: c.id } })).toBe(3);
+    });
+
+    it('reports v2 manifest errors with their path', async () => {
+      write('machine-test', machine(userRoot)); // no solve.py
+      write(
+        'lab-bad',
+        `schema: 2
+slug: lab-bad
+title: Lab Bad
+category: misc
+difficulty: HARD
+description: x
+flags: [{ name: a, type: DYNAMIC, env: FLAG_A }]
+deploy:
+  kind: lab
+  networks: [{ name: dmz }]
+  hosts:
+    - { name: web, image: flaghub/chal-lab-bad-web, networks: [dmz] }
+    - { name: db, image: flaghub/chal-lab-bad-db, networks: [dmz] }
+`,
+      );
+      write(
+        'regex-bad',
+        `schema: 2
+slug: regex-bad
+title: Regex Bad
+category: misc
+difficulty: EASY
+description: x
+flags: [{ name: a, type: REGEX, regex: '(a)\\1' }]
+`,
+      );
+      const report = await importer.importAll(dir, { mode: 'sync' });
+      expect(report.created).toEqual([]);
+      expect(report.errors).toEqual([
+        { slug: 'lab-bad', message: 'deploy.hosts: A lab has exactly one entry host' },
+        { slug: 'machine-test', message: 'checker: solve.py not found in the challenge directory' },
+        {
+          slug: 'regex-bad',
+          message: 'flags.a.regex: unsupported by RE2 (no backreferences or lookaround)',
+        },
+      ]);
     });
   });
 });
