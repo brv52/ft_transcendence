@@ -91,6 +91,28 @@ approle_token() { # service
   [ "$status" -ne 0 ]
 }
 
+@test "terminal-gateway AppRole reads only the redis password and the terminal ticket key" {
+  t="$(approle_token terminal-gateway)"
+  run vexec "$t" 'vault kv get -field=password secret/flaghub/redis'
+  [ "$status" -eq 0 ]
+  run vexec "$t" 'vault kv get -field=ticket_secret secret/flaghub/terminal'
+  [ "$status" -eq 0 ]
+  [ "${#output}" -ge 32 ]
+  for p in flags jwt db bootstrap; do
+    run vexec "$t" "vault kv get secret/flaghub/$p"
+    [ "$status" -ne 0 ]
+  done
+  run vexec "$t" 'vault kv put secret/flaghub/terminal ticket_secret=x'
+  [ "$status" -ne 0 ]
+}
+
+@test "the api signs terminal tickets with the same key; the orchestrator cannot read it" {
+  run vexec "$(approle_token api)" 'vault kv get -field=ticket_secret secret/flaghub/terminal'
+  [ "$status" -eq 0 ]
+  run vexec "$(approle_token orchestrator)" 'vault kv get secret/flaghub/terminal'
+  [ "$status" -ne 0 ]
+}
+
 @test "audit device is enabled" {
   run vexec "$(root_token)" 'vault audit list'
   [[ "$output" == *file* ]]

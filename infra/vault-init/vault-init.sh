@@ -9,7 +9,7 @@ KEYS="$KEYS_DIR/init.json"
 POLICIES_DIR="${POLICIES_DIR:-/policies}"
 BOOTSTRAP_DIR="${BOOTSTRAP_DIR:-/bootstrap}"
 APPROLE_DIR="${APPROLE_DIR:-/approle}"
-SERVICES="api orchestrator"
+SERVICES="api orchestrator terminal-gateway"
 
 log() { echo "vault-init: $*"; }
 die() { echo "vault-init: ERROR: $*" >&2; exit 1; }
@@ -68,6 +68,7 @@ ensure_field jwt       access_secret  "$(rnd 64)"
 ensure_field jwt       refresh_secret "$(rnd 64)"
 ensure_field jwt       mfa_secret     "$(rnd 64)"
 ensure_field flags     hmac_key       "$(rnd 64)"
+ensure_field terminal  ticket_secret  "$(rnd 64)"
 ensure_field bootstrap admin_password "$ADMIN_PASSWORD"
 ensure_field bootstrap admin_email    "$ADMIN_EMAIL"
 ensure_field bootstrap admin_username "$ADMIN_USERNAME"
