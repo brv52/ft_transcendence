@@ -36,6 +36,28 @@ const AccountSettings = lazyNamed(
 const AuthorPage = lazyNamed(() => import('@/pages/author/AuthorPage'), 'AuthorPage');
 const AuthorNewPage = lazyNamed(() => import('@/pages/author/AuthorNewPage'), 'AuthorNewPage');
 const AuthorEditPage = lazyNamed(() => import('@/pages/author/AuthorEditPage'), 'AuthorEditPage');
+const AdminLayout = lazyNamed(() => import('@/pages/admin/AdminLayout'), 'AdminLayout');
+const AdminDashboardPage = lazyNamed(
+  () => import('@/pages/admin/AdminDashboardPage'),
+  'AdminDashboardPage',
+);
+const AdminUsersPage = lazyNamed(() => import('@/pages/admin/AdminUsersPage'), 'AdminUsersPage');
+const AdminTeamsPage = lazyNamed(() => import('@/pages/admin/AdminTeamsPage'), 'AdminTeamsPage');
+const AdminChallengesPage = lazyNamed(
+  () => import('@/pages/admin/AdminChallengesPage'),
+  'AdminChallengesPage',
+);
+const AdminInstancesPage = lazyNamed(
+  () => import('@/pages/admin/AdminInstancesPage'),
+  'AdminInstancesPage',
+);
+const AdminAlertsPage = lazyNamed(() => import('@/pages/admin/AdminAlertsPage'), 'AdminAlertsPage');
+const AdminAnnouncementsPage = lazyNamed(
+  () => import('@/pages/admin/AdminAnnouncementsPage'),
+  'AdminAnnouncementsPage',
+);
+const AdminConfigPage = lazyNamed(() => import('@/pages/admin/AdminConfigPage'), 'AdminConfigPage');
+const AdminAuditPage = lazyNamed(() => import('@/pages/admin/AdminAuditPage'), 'AdminAuditPage');
 const PrivacyPage = lazyNamed(() => import('@/pages/legal/PrivacyPage'), 'PrivacyPage');
 const TermsPage = lazyNamed(() => import('@/pages/legal/TermsPage'), 'TermsPage');
 
@@ -113,6 +135,25 @@ export const routes: RouteObject[] = [
             <AuthorEditPage />
           </RequireAuth>
         ),
+      },
+      {
+        path: '/admin',
+        element: (
+          <RequireAuth roles={['ADMIN']}>
+            <AdminLayout />
+          </RequireAuth>
+        ),
+        children: [
+          { index: true, element: <AdminDashboardPage /> },
+          { path: 'users', element: <AdminUsersPage /> },
+          { path: 'teams', element: <AdminTeamsPage /> },
+          { path: 'challenges', element: <AdminChallengesPage /> },
+          { path: 'instances', element: <AdminInstancesPage /> },
+          { path: 'alerts', element: <AdminAlertsPage /> },
+          { path: 'announcements', element: <AdminAnnouncementsPage /> },
+          { path: 'config', element: <AdminConfigPage /> },
+          { path: 'audit', element: <AdminAuditPage /> },
+        ],
       },
       {
         path: '/settings',

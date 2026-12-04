@@ -47,8 +47,14 @@ export function invalidateFor(qc: QueryClient, event: keyof ServerToClientEvents
     'xp:gained': [['me']],
     'achievement:unlocked': [['me'], ['profile'], ['achievements']],
     'announcement:new': [['announcements']],
-    'admin:flag-share': [['admin', 'alerts']],
-    'admin:instance': [['admin', 'instances']],
+    'admin:flag-share': [
+      ['admin', 'alerts'],
+      ['admin', 'stats'],
+    ],
+    'admin:instance': [
+      ['admin', 'instances'],
+      ['admin', 'stats'],
+    ],
   };
   for (const queryKey of keys[event] ?? []) void qc.invalidateQueries({ queryKey });
 }

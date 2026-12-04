@@ -13,7 +13,17 @@ export function SearchBox({ label, placeholder }: { label: string; placeholder?:
   useEffect(() => {
     if (term.trim() === q) return;
     const t = setTimeout(
-      () => setParams(term.trim() ? { q: term.trim() } : {}, { replace: true }),
+      () =>
+        setParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            if (term.trim()) next.set('q', term.trim());
+            else next.delete('q');
+            next.delete('page');
+            return next;
+          },
+          { replace: true },
+        ),
       300,
     );
     return () => clearTimeout(t);
