@@ -14,6 +14,10 @@ const integration = [
   'src/seed/seed.service.ts',
   'src/seed/seed.data.ts',
   'src/prisma/migrations.ts',
+  'src/teams/*.service.ts',
+  'src/users/*.service.ts',
+  'src/admin/*.service.ts',
+  'src/notifications/*.service.ts',
 ];
 const common = [
   '!src/main.ts',

@@ -37,3 +37,11 @@ export async function login(t: TestApp, loginName: string, password = PASSWORD) 
     body: res.body,
   };
 }
+
+/** Seeds a user and logs in; returns the row, its token and ready-to-use auth headers. */
+export async function actor(t: TestApp, username: string, opts: { role?: Role } = {}) {
+  const user = await seedUser(t, username, opts);
+  const { accessToken } = await login(t, username);
+  return { user, token: accessToken, auth: { Authorization: `Bearer ${accessToken}` } };
+}
+export type Actor = Awaited<ReturnType<typeof actor>>;
