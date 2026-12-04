@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { FILE_RULES, type FileKind, INLINE_MIMES, sanitizeFilename } from '@flaghub/shared';
@@ -68,7 +68,11 @@ export class FilesService implements OnModuleInit {
   }
 
   /** Validates and stores an upload; the temp file is always removed. */
-  async store(kind: FileKind, upload: TempUpload | undefined, ownerId: string): Promise<FileRow> {
+  async store(
+    kind: FileKind,
+    upload: TempUpload | undefined,
+    ownerId: string | null,
+  ): Promise<FileRow> {
     if (!upload)
       throw AppException.badRequest('A file is required', [
         { path: ['file'], message: 'Required' },
@@ -123,6 +127,20 @@ export class FilesService implements OnModuleInit {
     } finally {
       await rm(upload.path, { force: true });
     }
+  }
+
+  /** Stores a file from a local path (importer); the source is copied, never moved. */
+  async storeFromPath(
+    kind: FileKind,
+    srcPath: string,
+    name: string,
+    ownerId: string | null,
+  ): Promise<FileRow> {
+    await mkdir(this.tmpDir, { recursive: true });
+    const tmp = join(this.tmpDir, randomUUID());
+    await copyFile(srcPath, tmp);
+    const { size } = await stat(tmp);
+    return this.store(kind, { path: tmp, originalname: name, size }, ownerId);
   }
 
   async get(id: string): Promise<FileRow> {

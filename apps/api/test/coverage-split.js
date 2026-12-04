@@ -12,6 +12,7 @@ const integration = [
   'src/redis/redis.module.ts',
   'src/docs/swagger.ts',
   'src/seed/seed.service.ts',
+  'src/challenges/challenge-import.service.ts',
   'src/seed/seed.data.ts',
   'src/prisma/migrations.ts',
   'src/teams/*.service.ts',

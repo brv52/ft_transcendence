@@ -28,7 +28,9 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { OptionalAuth } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { LIMITS, RateLimit } from '../rate-limit/rate-limit.decorator';
+import { ScoringService } from '../scoring/scoring.service';
 import { AuthorChallengesService } from './author-challenges.service';
+import { ChallengeImportService } from './challenge-import.service';
 import { ChallengesService } from './challenges.service';
 
 class ChallengeListQuery extends createZodDto(ChallengeListQuerySchema) {}
@@ -159,7 +161,20 @@ export class AuthorChallengesController {
 @Roles('ADMIN')
 @Controller('admin/challenges')
 export class AdminChallengesController {
-  constructor(private readonly author: AuthorChallengesService) {}
+  constructor(
+    private readonly author: AuthorChallengesService,
+    private readonly importer: ChallengeImportService,
+    private readonly scoring: ScoringService,
+  ) {}
+
+  /** Re-sync from CHALLENGES_DIR: `{created, updated, skipped, errors}`. */
+  @Post('import')
+  @HttpCode(HttpStatus.OK)
+  async import(@CurrentUser() user: AuthUser) {
+    const report = await this.importer.importAll(undefined, { mode: 'sync', actorId: user.id });
+    await this.scoring.invalidate();
+    return report;
+  }
 
   @Post(':id/state')
   @HttpCode(HttpStatus.OK)

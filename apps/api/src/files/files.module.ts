@@ -8,12 +8,13 @@ import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/config.schema';
 import { TeamsModule } from '../teams/teams.module';
 import { FilesController } from './files.controller';
-import { FilesService } from './files.service';
+import { FileStorageModule } from './file-storage.module';
 
 @Module({
   imports: [
     ChallengesModule,
     TeamsModule,
+    FileStorageModule,
     MulterModule.registerAsync({
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig) => ({
@@ -26,7 +27,5 @@ import { FilesService } from './files.service';
     }),
   ],
   controllers: [FilesController],
-  providers: [FilesService],
-  exports: [FilesService],
 })
 export class FilesModule {}

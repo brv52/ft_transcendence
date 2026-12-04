@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { FileStorageModule } from '../files/file-storage.module';
 import { TeamsModule } from '../teams/teams.module';
+import { ChallengeImportService } from './challenge-import.service';
 import { AuthorChallengesService } from './author-challenges.service';
 import {
   AdminChallengesController,
@@ -10,9 +12,9 @@ import { ChallengesService } from './challenges.service';
 import { FlagService } from './flag.service';
 
 @Module({
-  imports: [TeamsModule],
+  imports: [TeamsModule, FileStorageModule],
   controllers: [ChallengesController, AuthorChallengesController, AdminChallengesController],
-  providers: [ChallengesService, AuthorChallengesService, FlagService],
+  providers: [ChallengesService, AuthorChallengesService, FlagService, ChallengeImportService],
   exports: [ChallengesService, AuthorChallengesService, FlagService],
 })
 export class ChallengesModule {}

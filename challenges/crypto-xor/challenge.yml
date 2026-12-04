@@ -1,0 +1,20 @@
+slug: crypto-xor
+title: 'One Byte to Rule Them All'
+category: crypto
+difficulty: EASY
+author: admin
+description: |
+  We intercepted a message encrypted with a "military-grade" cipher:
+  every byte was XORed with the same secret key byte.
+
+  The attached file contains the ciphertext, hex-encoded.
+scoring: { type: DYNAMIC, initial: 200, minimum: 50, decay: 15 }
+flag:
+  type: STATIC
+  value: 'FLAG{x0r_w1th_0n3_byt3_1s_n0t_3ncrypt10n}'
+files:
+  - files/ciphertext.txt
+hints:
+  - { content: 'How many different keys can a single byte hold?', cost: 0 }
+  - { content: 'You know part of the plaintext: it contains FLAG{', cost: 30 }
+state: PUBLISHED

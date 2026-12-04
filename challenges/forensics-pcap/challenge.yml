@@ -1,0 +1,18 @@
+slug: forensics-pcap
+title: 'Basic Instinct'
+category: forensics
+difficulty: EASY
+author: admin
+description: |
+  Someone logged in to our internal ops dashboard while we were sniffing the network.
+  The traffic capture is attached. Find the password; it is the flag.
+scoring: { type: DYNAMIC, initial: 250, minimum: 50, decay: 15 }
+flag:
+  type: STATIC
+  value: 'FLAG{b4s1c_4uth_1s_jus7_b4s3_64}'
+files:
+  - files/capture.pcap
+hints:
+  - { content: 'Wireshark filter: http.authorization', cost: 0 }
+  - { content: 'HTTP Basic authentication is just base64(user:password).', cost: 50 }
+state: PUBLISHED

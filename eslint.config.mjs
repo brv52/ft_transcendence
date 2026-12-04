@@ -13,6 +13,7 @@ export default tseslint.config(
       '**/build/**',
       '**/.vite/**',
       '**/prisma/migrations/**',
+      'challenges/**',
     ],
   },
   js.configs.recommended,

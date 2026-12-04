@@ -1,0 +1,17 @@
+slug: misc-sanity
+title: 'Sanity Check'
+category: misc
+difficulty: EASY
+author: admin
+description: |
+  Welcome to FlagHub! Every flag looks like `FLAG{...}` and is submitted as-is.
+
+  Here is a free one to check that everything works:
+
+  `FLAG{w3lc0me_t0_fl4ghub}`
+scoring: { type: STATIC, initial: 50 }
+flag:
+  type: STATIC
+  value: 'FLAG{w3lc0me_t0_fl4ghub}'
+hints: []
+state: PUBLISHED

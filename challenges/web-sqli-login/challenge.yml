@@ -1,0 +1,20 @@
+slug: web-sqli-login
+title: 'Login Bypass'
+category: web
+difficulty: EASY
+author: admin
+description: |
+  The admin panel at the instance URL is "protected" by a login form.
+  Can you get in as **admin**?
+scoring: { type: DYNAMIC, initial: 500, minimum: 100, decay: 20 }
+flag:
+  type: DYNAMIC
+instance:
+  type: HTTP
+  port: 5000
+  ttl: 1800
+  readonlyRootfs: true
+hints:
+  - { content: 'What does the backend do with your username?', cost: 0 }
+  - { content: "Classic: ' OR '1'='1 ... or comment out the password check with --", cost: 50 }
+state: PUBLISHED

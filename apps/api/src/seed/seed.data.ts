@@ -21,3 +21,27 @@ export const DEMO_TEAMS = [
   { name: 'Segfault Squad', slug: 'segfault-squad', members: ['ada', 'grace', 'linus'] },
   { name: 'Root Cause', slug: 'root-cause', members: ['alan', 'margaret'] },
 ] as const;
+
+/**
+ * Historical demo solves (scoreboard graph). `member` indexes DEMO_TEAMS[].members by join order.
+ * Slugs refer to the seed challenges in `challenges/`.
+ */
+export const DEMO_SOLVES: readonly {
+  team: string;
+  member: number;
+  challenge: string;
+  hoursAgo: number;
+}[] = [
+  { team: 'null-pointers', member: 0, challenge: 'misc-sanity', hoursAgo: 20 },
+  { team: 'segfault-squad', member: 1, challenge: 'misc-sanity', hoursAgo: 19.5 },
+  { team: 'root-cause', member: 0, challenge: 'misc-sanity', hoursAgo: 19 },
+  { team: 'segfault-squad', member: 0, challenge: 'forensics-pcap', hoursAgo: 16 },
+  { team: 'null-pointers', member: 1, challenge: 'crypto-xor', hoursAgo: 15 },
+  { team: 'root-cause', member: 1, challenge: 'crypto-xor', hoursAgo: 11 },
+  { team: 'null-pointers', member: 2, challenge: 'web-sqli-login', hoursAgo: 9 },
+  { team: 'segfault-squad', member: 2, challenge: 'crypto-xor', hoursAgo: 7 },
+  { team: 'null-pointers', member: 0, challenge: 'forensics-pcap', hoursAgo: 5 },
+  { team: 'segfault-squad', member: 0, challenge: 'pwn-bof-basic', hoursAgo: 3 },
+  { team: 'root-cause', member: 0, challenge: 'web-sqli-login', hoursAgo: 2 },
+  { team: 'null-pointers', member: 1, challenge: 'web-jwt-none', hoursAgo: 1 },
+];

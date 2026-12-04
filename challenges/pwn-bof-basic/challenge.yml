@@ -1,0 +1,27 @@
+slug: pwn-bof-basic
+title: 'Overflowing Kindness'
+category: pwn
+difficulty: MEDIUM
+author: admin
+description: |
+  A friendly service asks for your name. It is very polite, and very trusting.
+
+  Connect with `nc` to your instance. The source code is attached.
+  The server runs on x86-64 Linux.
+scoring: { type: DYNAMIC, initial: 500, minimum: 100, decay: 20 }
+flag:
+  type: DYNAMIC
+instance:
+  type: TCP
+  port: 1337
+  ttl: 1800
+  readonlyRootfs: true
+files:
+  - src/vuln.c
+hints:
+  - { content: 'How many bytes does read() accept, and how big is the buffer?', cost: 0 }
+  - {
+      content: 'Overwrite the saved return address with the address of win(). 64 bytes of buffer + 8 bytes of saved RBP.',
+      cost: 100,
+    }
+state: PUBLISHED

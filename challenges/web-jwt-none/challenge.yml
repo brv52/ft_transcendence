@@ -1,0 +1,20 @@
+slug: web-jwt-none
+title: 'None Shall Pass'
+category: web
+difficulty: MEDIUM
+author: admin
+description: |
+  The vault trusts its session tokens completely. They are JWTs, after all, and those are
+  signed, right? Log in as a guest and find a way to open the vault.
+scoring: { type: DYNAMIC, initial: 500, minimum: 100, decay: 20 }
+flag:
+  type: DYNAMIC
+instance:
+  type: HTTP
+  port: 3000
+  ttl: 1800
+  readonlyRootfs: true
+hints:
+  - { content: 'Decode your session token: what does its header say?', cost: 0 }
+  - { content: 'Which algorithms does the server accept? Read RFC 7518 section 3.6.', cost: 75 }
+state: PUBLISHED

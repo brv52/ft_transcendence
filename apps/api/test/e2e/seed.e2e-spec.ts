@@ -1,4 +1,7 @@
+import { join } from 'node:path';
 import { ACHIEVEMENTS, InviteCode } from '@flaghub/shared';
+import { ChallengeImportService } from '../../src/challenges/challenge-import.service';
+import { FlagService } from '../../src/challenges/flag.service';
 import { NestFactory } from '@nestjs/core';
 import { PasswordService } from '../../src/auth/password.service';
 import { APP_CONFIG } from '../../src/config/config.module';
@@ -10,6 +13,8 @@ import { SeedService } from '../../src/seed/seed.service';
 import { createTestApp, type TestApp } from '../helpers/app';
 import { e2eEnv } from '../helpers/e2e-env';
 import { seedUser } from '../helpers/users';
+
+const CHALLENGES_DIR = join(__dirname, '../../../../challenges');
 
 describe('Seed (e2e)', () => {
   let t: TestApp;
@@ -25,6 +30,8 @@ describe('Seed (e2e)', () => {
         ...secrets,
         bootstrap: { ...secrets.bootstrap, ...sec },
       },
+      t.app.get(ChallengeImportService),
+      t.app.get(FlagService),
     );
   const totalAchievements = ACHIEVEMENTS.length + DEFAULT_CATEGORIES.length;
 
@@ -44,6 +51,8 @@ describe('Seed (e2e)', () => {
       ctfConfigCreated: true,
       admin: 'created',
       demo: 'disabled',
+      challenges: { created: 0, skipped: 0, errors: 1 },
+      demoSolves: 0,
     });
     expect(await t.prisma.category.count()).toBe(6);
     expect(await t.prisma.achievement.count()).toBe(totalAchievements);
@@ -169,5 +178,53 @@ describe('Seed (e2e)', () => {
     } finally {
       await ctx.close();
     }
+  });
+
+  describe('demo scoreboard', () => {
+    // Full demo bootstrap: teams + the real seed challenges + historical solves.
+    const fullDemo = () => seeder({ SEED_DEMO_DATA: true, CHALLENGES_DIR }).run();
+
+    it('imports the 6 challenges and lays down historical solves for every demo team', async () => {
+      const report = await fullDemo();
+      expect(report.demo).toBe('created');
+      expect(report.challenges).toEqual({ created: 6, skipped: 0, errors: 0 });
+      expect(report.demoSolves).toBe(12);
+      expect(await t.prisma.solve.count()).toBe(12);
+      // one submission row per solve, all correct, flags stored only as HMAC
+      const subs = await t.prisma.submission.findMany();
+      expect(subs).toHaveLength(12);
+      expect(subs.every((s) => s.correct && /^[0-9a-f]{64}$/.test(s.valueHash))).toBe(true);
+      // first blood is awarded once per challenge that was solved
+      const solvedChallenges = new Set((await t.prisma.solve.findMany()).map((s) => s.challengeId));
+      expect(await t.prisma.solve.count({ where: { firstBlood: true } })).toBe(
+        solvedChallenges.size,
+      );
+    });
+
+    it('produces a ranked public scoreboard and graph with data for every team', async () => {
+      await fullDemo();
+
+      const board = (await t.http().get('/api/v1/scoreboard').expect(200)).body;
+      expect(board).toHaveLength(DEMO_TEAMS.length);
+      expect(board.every((r: { score: number }) => r.score > 0)).toBe(true);
+      // ranks are 1..N, dense and ordered by descending score
+      expect(board.map((r: { rank: number }) => r.rank)).toEqual([1, 2, 3]);
+      const scores = board.map((r: { score: number }) => r.score);
+      expect([...scores].sort((a, b) => b - a)).toEqual(scores);
+      expect(new Set(board.map((r: { team: { slug: string } }) => r.team.slug))).toEqual(
+        new Set(DEMO_TEAMS.map((d) => d.slug)),
+      );
+
+      const graph = (await t.http().get('/api/v1/scoreboard/graph?top=3').expect(200)).body;
+      expect(graph).toHaveLength(DEMO_TEAMS.length);
+      for (const series of graph) {
+        expect(series.points.length).toBeGreaterThan(0);
+        // each series ends at that team's current score, and time only moves forward
+        const times = series.points.map((p: { t: string }) => new Date(p.t).getTime());
+        expect([...times].sort((a, b) => a - b)).toEqual(times);
+        const boardRow = board.find((r: { team: { id: string } }) => r.team.id === series.teamId);
+        expect(series.points.at(-1).score).toBe(boardRow?.score);
+      }
+    });
   });
 });
