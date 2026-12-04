@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
+  type AchievementTier,
   type LeaderboardUser,
   levelProgress,
   type Paginated,
   type ProfileUpdateDto,
   type UserListQuery,
+  type UserProfile,
 } from '@flaghub/shared';
 import type { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
@@ -62,7 +64,7 @@ export class UsersService {
     );
   }
 
-  async profile(username: string) {
+  async profile(username: string): Promise<UserProfile> {
     const u = await this.prisma.user.findUnique({
       where: { username },
       include: {
@@ -101,7 +103,8 @@ export class UsersService {
         name: a.achievement.name,
         description: a.achievement.description,
         icon: a.achievement.icon,
-        tier: a.achievement.tier,
+        tier: a.achievement.tier as AchievementTier,
+        xpReward: a.achievement.xpReward,
         unlockedAt: a.unlockedAt.toISOString(),
       })),
     };

@@ -5,6 +5,9 @@ import {
   type TeamCreateDto,
   type TeamListQuery,
   type TeamUpdateDto,
+  type Paginated,
+  type TeamDetail,
+  type TeamListItem,
 } from '@flaghub/shared';
 import type { Prisma, Team } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
@@ -81,7 +84,7 @@ export class TeamsService {
 
   // ---- Queries --------------------------------------------------------------------------------
 
-  async list(q: TeamListQuery) {
+  async list(q: TeamListQuery): Promise<Paginated<TeamListItem>> {
     const where: Prisma.TeamWhereInput = q.q
       ? { name: { contains: q.q, mode: 'insensitive' } }
       : {};
@@ -111,7 +114,7 @@ export class TeamsService {
     );
   }
 
-  async getBySlug(slug: string) {
+  async getBySlug(slug: string): Promise<TeamDetail> {
     const team = await this.prisma.team.findUnique({
       where: { slug },
       include: {

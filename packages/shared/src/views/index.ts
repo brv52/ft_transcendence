@@ -5,3 +5,4 @@ export * from './scoring';
 export * from './notifications';
 export * from './gamification';
 export * from './admin';
+export * from './teams';

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TEAM } from '@flaghub/shared';
+import { TEAM, type InviteStatus, type MyInviteView, type TeamInviteView } from '@flaghub/shared';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
 import { fileUrl } from '../auth/user.mapper';
@@ -11,7 +11,7 @@ import { teamSummary, TeamsService } from './teams.service';
 
 type InviteRow = {
   id: string;
-  status: string;
+  status: InviteStatus;
   expiresAt: Date;
   createdAt: Date;
 };
@@ -78,7 +78,7 @@ export class InvitesService {
     return { ...inviteView(invite), user: { id: target.id, username: target.username } };
   }
 
-  async listForTeam(teamId: string) {
+  async listForTeam(teamId: string): Promise<TeamInviteView[]> {
     const rows = await this.prisma.teamInvite.findMany({
       where: { teamId, status: 'PENDING', expiresAt: { gt: new Date() } },
       include: { invitedUser: true },
@@ -108,7 +108,7 @@ export class InvitesService {
     });
   }
 
-  async listMine(userId: string) {
+  async listMine(userId: string): Promise<MyInviteView[]> {
     const rows = await this.prisma.teamInvite.findMany({
       where: { invitedUserId: userId, status: 'PENDING', expiresAt: { gt: new Date() } },
       include: { team: true, invitedBy: true },
