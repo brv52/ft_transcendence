@@ -157,3 +157,10 @@ json() { curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/j
   after="$(docker compose -f "$DIR/compose.yml" logs waf | grep -c '"transaction"' || true)"
   [ "$before" = "$after" ]
 }
+
+@test "infra/scripts/waf-check.sh passes against the edge" {
+  run env WAF_HTTP_BASE="$HTTP" "$BATS_TEST_DIRNAME/../../infra/scripts/waf-check.sh" "$HTTPS"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0 failed"* ]]
+}
