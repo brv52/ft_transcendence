@@ -1,4 +1,6 @@
 import type {
+  AchievementStat,
+  AnnouncementPayload,
   ChallengeCard,
   ChallengeCardGuest,
   ChallengeDetail,
@@ -6,9 +8,16 @@ import type {
   CtfStatus,
   GraphSeries,
   InstanceView,
-  LeaderboardUser,
+  LeaderboardRow,
+  MyInviteView,
+  NotificationList,
   Paginated,
+  ProgressView,
   ScoreRow,
+  TeamDetail,
+  TeamInviteView,
+  TeamListItem,
+  UserProfile,
 } from '@flaghub/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, ApiError } from './api';
@@ -27,6 +36,17 @@ export const qk = {
   scoreboard: ['scoreboard'] as const,
   graph: (top: number) => ['scoreboard', 'graph', top] as const,
   leaderboard: (page: number, q: string) => ['leaderboard', page, q] as const,
+  teams: (page: number, q: string) => ['teams', page, q] as const,
+  team: (slug: string) => ['team', 'detail', slug] as const,
+  teamInvites: (teamId: string) => ['team', 'invites', teamId] as const,
+  inviteCode: (teamId: string) => ['team', 'code', teamId] as const,
+  myInvites: ['team', 'my-invites'] as const,
+  profile: (username: string) => ['profile', username] as const,
+  achievements: ['achievements'] as const,
+  progress: ['me', 'progress'] as const,
+  notifications: (page: number, unread: boolean) => ['notifications', page, unread] as const,
+  unread: ['notifications', 'unread'] as const,
+  announcements: ['announcements'] as const,
 };
 
 export interface CategoryView {
@@ -111,9 +131,99 @@ export const useLeaderboard = (page: number, q: string) =>
   useQuery({
     queryKey: qk.leaderboard(page, q),
     queryFn: () =>
-      api.get<Paginated<LeaderboardUser>>('/users', {
+      api.get<Paginated<LeaderboardRow>>('/leaderboard/users', {
         query: { page, pageSize: LEADERBOARD_PAGE_SIZE, q },
         auth: false,
       }),
     placeholderData: keepPreviousData,
+  });
+
+export const TEAMS_PAGE_SIZE = 24;
+
+export const useTeams = (page: number, q: string) =>
+  useQuery({
+    queryKey: qk.teams(page, q),
+    queryFn: () =>
+      api.get<Paginated<TeamListItem>>('/teams', {
+        query: { page, pageSize: TEAMS_PAGE_SIZE, q },
+        auth: false,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+export const useTeam = (slug: string | undefined) =>
+  useQuery({
+    queryKey: qk.team(slug ?? ''),
+    queryFn: () => api.get<TeamDetail>(`/teams/${encodeURIComponent(slug!)}`, { auth: false }),
+    enabled: !!slug,
+  });
+
+export const useTeamInvites = (teamId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: qk.teamInvites(teamId),
+    queryFn: () => api.get<TeamInviteView[]>(`/teams/${teamId}/invites`),
+    enabled,
+  });
+
+export const useInviteCode = (teamId: string) =>
+  useQuery({
+    queryKey: qk.inviteCode(teamId),
+    queryFn: () => api.get<{ inviteCode: string }>(`/teams/${teamId}/invite-code`),
+  });
+
+export const useMyInvites = (enabled: boolean) =>
+  useQuery({
+    queryKey: qk.myInvites,
+    queryFn: () => api.get<MyInviteView[]>('/users/me/invites'),
+    enabled,
+  });
+
+export const useProfile = (username: string | undefined) =>
+  useQuery({
+    queryKey: qk.profile(username ?? ''),
+    queryFn: () => api.get<UserProfile>(`/users/${encodeURIComponent(username!)}`, { auth: false }),
+    enabled: !!username,
+  });
+
+export const useAchievements = () =>
+  useQuery({
+    queryKey: qk.achievements,
+    queryFn: () => api.get<AchievementStat[]>('/achievements', { auth: false }),
+    staleTime: 60_000,
+  });
+
+export const useProgress = (enabled: boolean) =>
+  useQuery({
+    queryKey: qk.progress,
+    queryFn: () => api.get<ProgressView>('/users/me/progress'),
+    enabled,
+  });
+
+export const NOTIFICATIONS_PAGE_SIZE = 20;
+
+export const useNotifications = (page: number, unreadOnly: boolean) =>
+  useQuery({
+    queryKey: qk.notifications(page, unreadOnly),
+    queryFn: () =>
+      api.get<NotificationList>('/notifications', {
+        query: { page, pageSize: NOTIFICATIONS_PAGE_SIZE, unread: unreadOnly ? 1 : undefined },
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+/** Unread count for the bell: one tiny request, refreshed by `notification:new`. */
+export const useUnreadCount = (enabled: boolean) =>
+  useQuery({
+    queryKey: qk.unread,
+    queryFn: async () =>
+      (await api.get<NotificationList>('/notifications', { query: { pageSize: 1, unread: 1 } }))
+        .unread,
+    enabled,
+  });
+
+export const useAnnouncements = () =>
+  useQuery({
+    queryKey: qk.announcements,
+    queryFn: () => api.get<AnnouncementPayload[]>('/announcements', { auth: false }),
+    staleTime: 60_000,
   });

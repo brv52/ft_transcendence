@@ -15,6 +15,11 @@ const ChallengeDialog = lazyNamed(
 );
 const ScoreboardPage = lazyNamed(() => import('@/pages/ScoreboardPage'), 'ScoreboardPage');
 const LeaderboardPage = lazyNamed(() => import('@/pages/LeaderboardPage'), 'LeaderboardPage');
+const TeamsPage = lazyNamed(() => import('@/pages/TeamsPage'), 'TeamsPage');
+const TeamPage = lazyNamed(() => import('@/pages/TeamPage'), 'TeamPage');
+const MyTeamPage = lazyNamed(() => import('@/pages/MyTeamPage'), 'MyTeamPage');
+const ProfilePage = lazyNamed(() => import('@/pages/ProfilePage'), 'ProfilePage');
+const NotificationsPage = lazyNamed(() => import('@/pages/NotificationsPage'), 'NotificationsPage');
 const PrivacyPage = lazyNamed(() => import('@/pages/legal/PrivacyPage'), 'PrivacyPage');
 const TermsPage = lazyNamed(() => import('@/pages/legal/TermsPage'), 'TermsPage');
 
@@ -58,6 +63,25 @@ export const routes: RouteObject[] = [
       },
       { path: '/scoreboard', element: <ScoreboardPage /> },
       { path: '/leaderboard', element: <LeaderboardPage /> },
+      { path: '/teams', element: <TeamsPage /> },
+      { path: '/teams/:slug', element: <TeamPage /> },
+      {
+        path: '/team',
+        element: (
+          <RequireAuth>
+            <MyTeamPage />
+          </RequireAuth>
+        ),
+      },
+      { path: '/users/:username', element: <ProfilePage /> },
+      {
+        path: '/notifications',
+        element: (
+          <RequireAuth>
+            <NotificationsPage />
+          </RequireAuth>
+        ),
+      },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/terms', element: <TermsPage /> },
       { path: '*', element: <NotFoundPage /> },

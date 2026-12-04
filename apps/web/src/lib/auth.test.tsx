@@ -135,6 +135,20 @@ describe('AuthProvider', () => {
     expect(result.current.status).toBe('guest');
   });
 
+  it('invalidating ["me"] (WS: XP gained, team changed) refetches the user', async () => {
+    let xp = 150;
+    const m = mockApi([
+      { method: 'POST', path: '/auth/refresh', body: { accessToken: 't' } },
+      { method: 'GET', path: '/auth/me', reply: () => [200, meResponse({ xp })] },
+    ]);
+    const { result, client } = setup();
+    await waitFor(() => expect(result.current.me?.xp).toBe(150));
+    expect(m.callsTo('GET', '/auth/me')).toHaveLength(1);
+    xp = 300;
+    await act(() => client.invalidateQueries({ queryKey: ['me'] }));
+    await waitFor(() => expect(result.current.me?.xp).toBe(300));
+  });
+
   it('useAuth outside the provider throws', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => renderHook(() => useAuth())).toThrow(/AuthProvider/);

@@ -7,7 +7,7 @@ import {
   type SessionResponse,
   isMfaChallenge,
 } from '@flaghub/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   type ReactNode,
@@ -44,6 +44,8 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const ME_KEY = ['me'] as const;
+
 export function AuthProvider({
   children,
   api = defaultApi,
@@ -59,14 +61,27 @@ export function AuthProvider({
 
   const loadMe = useCallback(async () => {
     try {
-      setMe(await api.get<MeResponse>('/auth/me'));
+      const data = await api.get<MeResponse>('/auth/me');
+      // Mirrored into the cache so WS events invalidating ['me'] (XP, team changes) refetch it.
+      queryClient.setQueryData(ME_KEY, data);
+      setMe(data);
       setStatus('authenticated');
     } catch {
       session.set(null);
       setMe(null);
       setStatus('guest');
     }
-  }, [api, session]);
+  }, [api, session, queryClient]);
+
+  const meQuery = useQuery({
+    queryKey: ME_KEY,
+    queryFn: () => api.get<MeResponse>('/auth/me'),
+    enabled: status === 'authenticated',
+    staleTime: Infinity,
+  });
+  useEffect(() => {
+    if (meQuery.data && status === 'authenticated') setMe(meQuery.data);
+  }, [meQuery.data, status]);
 
   // Boot: the refresh cookie (if any) is exchanged for an access token.
   useEffect(() => {

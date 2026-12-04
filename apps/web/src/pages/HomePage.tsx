@@ -1,5 +1,5 @@
 import type { CtfStatus } from '@flaghub/shared';
-import { Flag, Trophy, Users } from 'lucide-react';
+import { Flag, Megaphone, Trophy, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
 import { countdownTarget } from '@/lib/ctf';
-import { useCtfStatus, useScoreboard } from '@/lib/queries';
+import { useAnnouncements, useCtfStatus, useScoreboard } from '@/lib/queries';
 import { formatDuration, useNow } from '@/lib/time';
 
 const PHASE_TEXT: Record<CtfStatus['phase'], string> = {
@@ -102,7 +102,32 @@ export function HomePage() {
           </CardContent>
         </Card>
       </section>
+      <Announcements />
     </div>
+  );
+}
+
+function Announcements() {
+  const q = useAnnouncements();
+  const items = q.data?.slice(0, 3) ?? [];
+  if (items.length === 0) return null;
+  return (
+    <section aria-labelledby="home-ann" className="space-y-3">
+      <h2 id="home-ann" className="flex items-center gap-2 text-lg font-semibold">
+        <Megaphone className="h-5 w-5 text-primary" aria-hidden /> Announcements
+      </h2>
+      <ul className="space-y-2">
+        {items.map((a) => (
+          <li key={a.id} className="rounded-lg border border-border bg-card p-4">
+            <p className="font-medium">{a.title}</p>
+            <p className="whitespace-pre-line text-sm text-muted-fg">{a.body}</p>
+            <time dateTime={a.createdAt} className="text-xs text-muted-fg">
+              {new Date(a.createdAt).toLocaleString()}
+            </time>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

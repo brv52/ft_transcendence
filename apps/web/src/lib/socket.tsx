@@ -8,6 +8,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { toast } from 'sonner';
+import { AchievementIcon } from '@/components/gamification/AchievementIcon';
 import { type Session, session as defaultSession } from './session';
 
 export type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -28,6 +29,8 @@ export const defaultSocketFactory: SocketFactory = (session) =>
 interface SocketContextValue {
   socket: ClientSocket;
   state: ConnectionState;
+  /** Teammates' presence from `team:presence` (snapshot on connect, then changes). */
+  presence: ReadonlyMap<string, boolean>;
 }
 
 const SocketContext = createContext<SocketContextValue | null>(null);
@@ -42,7 +45,7 @@ export function invalidateFor(qc: QueryClient, event: keyof ServerToClientEvents
     'team:member': [['team'], ['me']],
     'notification:new': [['notifications']],
     'xp:gained': [['me']],
-    'achievement:unlocked': [['me']],
+    'achievement:unlocked': [['me'], ['profile'], ['achievements']],
     'announcement:new': [['announcements']],
     'admin:flag-share': [['admin', 'alerts']],
     'admin:instance': [['admin', 'instances']],
@@ -76,6 +79,7 @@ export function SocketProvider({
   const qc = useQueryClient();
   const [socket] = useState(() => factory(session));
   const [state, setState] = useState<ConnectionState>('connecting');
+  const [presence, setPresence] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
   useEffect(() => {
     let everConnected = false;
@@ -97,6 +101,8 @@ export function SocketProvider({
     };
     const onDisconnect = (reason: Socket.DisconnectReason) => {
       setState(everConnected ? 'reconnecting' : 'connecting');
+      // Stale while offline; the server sends a fresh snapshot on reconnect.
+      setPresence(new Map());
       // The server cut us (token expired or session revoked): socket.io will not retry by itself.
       if (reason === 'io server disconnect') reconnectWithFreshToken();
     };
@@ -110,10 +116,18 @@ export function SocketProvider({
     };
     const onAnnouncement: ServerToClientEvents['announcement:new'] = (a) =>
       toast.info(a.title, { description: a.body });
-    const onXp: ServerToClientEvents['xp:gained'] = (x) =>
-      x.levelUp
-        ? toast.success(`Level up! You are now level ${x.level}`)
-        : toast.success(`+${x.amount} XP`);
+    const onXp: ServerToClientEvents['xp:gained'] = (x) => {
+      if (x.levelUp) toast.success(`Level up! You are now level ${x.level}`);
+      // Achievement XP is already part of the achievement toast.
+      else if (x.reason !== 'ACHIEVEMENT') toast.success(`+${x.amount} XP`);
+    };
+    const onAchievement: ServerToClientEvents['achievement:unlocked'] = (a) =>
+      toast.success(`Achievement unlocked: ${a.name}`, {
+        description: `+${a.xpReward} XP`,
+        icon: <AchievementIcon icon={a.icon} tier={a.tier} animate />,
+      });
+    const onPresence: ServerToClientEvents['team:presence'] = (p) =>
+      setPresence((prev) => new Map(prev).set(p.userId, p.online));
 
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
@@ -121,6 +135,8 @@ export function SocketProvider({
     socket.on('session:revoked', onRevoked);
     socket.on('announcement:new', onAnnouncement);
     socket.on('xp:gained', onXp);
+    socket.on('achievement:unlocked', onAchievement);
+    socket.on('team:presence', onPresence);
     const invalidators = INVALIDATING.map((event) => {
       const fn = () => invalidateFor(qc, event);
       (socket.on as (e: string, f: () => void) => void)(event, fn);
@@ -146,11 +162,15 @@ export function SocketProvider({
       socket.off('session:revoked', onRevoked);
       socket.off('announcement:new', onAnnouncement);
       socket.off('xp:gained', onXp);
+      socket.off('achievement:unlocked', onAchievement);
+      socket.off('team:presence', onPresence);
       socket.disconnect();
     };
   }, [socket, session, qc]);
 
-  return <SocketContext.Provider value={{ socket, state }}>{children}</SocketContext.Provider>;
+  return (
+    <SocketContext.Provider value={{ socket, state, presence }}>{children}</SocketContext.Provider>
+  );
 }
 
 export function useSocket(): SocketContextValue {
@@ -174,4 +194,9 @@ export function useSocketEvent<E extends keyof ServerToClientEvents>(
       (socket.off as (e: string, f: typeof fn) => void)(event, fn);
     };
   }, [socket, event]);
+}
+
+/** Whether a teammate is online (undefined until the server has told us). */
+export function usePresence(userId: string): boolean | undefined {
+  return useSocket().presence.get(userId);
 }

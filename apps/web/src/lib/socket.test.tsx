@@ -10,6 +10,7 @@ import {
   defaultSocketFactory,
   invalidateFor,
   SocketProvider,
+  usePresence,
   useSocket,
   useSocketEvent,
 } from './socket';
@@ -96,6 +97,53 @@ describe('SocketProvider', () => {
     expect(toast.error).not.toHaveBeenCalled();
     socket.serverEmit('session:revoked', { reason: 'banned' });
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('You have been signed out.'));
+  });
+
+  it('tracks teammate presence from snapshots and changes; clears it while offline', () => {
+    const seen: (boolean | undefined)[] = [];
+    function Probe() {
+      seen.push(usePresence('u1'));
+      return null;
+    }
+    const { socket } = setup(<Probe />);
+    socket.serverEmit('team:presence', { userId: 'u1', online: true });
+    expect(seen.at(-1)).toBe(true);
+    socket.serverEmit('team:presence', { userId: 'u1', online: false });
+    expect(seen.at(-1)).toBe(false);
+    socket.serverEmit('team:presence', { userId: 'u1', online: true });
+    socket.serverEmit('disconnect', 'transport close');
+    expect(seen.at(-1)).toBeUndefined();
+  });
+
+  it('achievement unlocks get their own toast; their XP does not toast twice', () => {
+    const { socket } = setup();
+    socket.serverEmit('achievement:unlocked', {
+      code: 'FIRST_SOLVE',
+      name: 'Hello, World',
+      icon: 'flag',
+      tier: 'bronze',
+      xpReward: 25,
+    });
+    socket.serverEmit('xp:gained', {
+      amount: 25,
+      reason: 'ACHIEVEMENT',
+      xp: 75,
+      level: 1,
+      levelUp: false,
+    });
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith(
+      'Achievement unlocked: Hello, World',
+      expect.objectContaining({ description: '+25 XP' }),
+    );
+    socket.serverEmit('xp:gained', {
+      amount: 25,
+      reason: 'ACHIEVEMENT',
+      xp: 100,
+      level: 2,
+      levelUp: true,
+    });
+    expect(toast.success).toHaveBeenLastCalledWith('Level up! You are now level 2');
   });
 
   it('toasts announcements and XP (level up wording)', () => {

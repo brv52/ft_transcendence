@@ -19,6 +19,11 @@ export default {
         primary: { DEFAULT: token('primary'), fg: token('primary-fg') },
         danger: { DEFAULT: token('danger'), fg: token('primary-fg') },
         warning: token('warning'),
+        tier: {
+          bronze: token('tier-bronze'),
+          silver: token('tier-silver'),
+          gold: token('tier-gold'),
+        },
         cat: {
           web: token('cat-web'),
           crypto: token('cat-crypto'),
@@ -48,6 +53,14 @@ export default {
         ],
       },
       borderRadius: { lg: '0.5rem', md: '0.375rem', sm: '0.25rem' },
+      keyframes: {
+        'badge-pop': {
+          '0%': { transform: 'scale(0.4) rotate(-20deg)', opacity: '0' },
+          '60%': { transform: 'scale(1.15) rotate(6deg)', opacity: '1' },
+          '100%': { transform: 'scale(1) rotate(0)' },
+        },
+      },
+      animation: { 'badge-pop': 'badge-pop 600ms ease-out both' },
     },
   },
   plugins: [],

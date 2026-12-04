@@ -21,6 +21,9 @@
     --cat-forensics: 38 92% 40%;
     --cat-rev: 330 80% 45%;
     --cat-misc: 150 5% 40%;
+    --tier-bronze: 25 75% 38%;
+    --tier-silver: 215 14% 40%;
+    --tier-gold: 43 96% 34%;
   }
   .dark {
     --bg: 140 15% 5%;
@@ -39,6 +42,9 @@
     --cat-forensics: 38 92% 58%;
     --cat-rev: 330 81% 65%;
     --cat-misc: 140 8% 62%;
+    --tier-bronze: 25 70% 58%;
+    --tier-silver: 215 16% 72%;
+    --tier-gold: 45 93% 56%;
   }
   * {
     @apply border-border;

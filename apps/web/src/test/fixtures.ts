@@ -85,3 +85,126 @@ export function instance(over: Partial<InstanceView> = {}): InstanceView {
     ...over,
   };
 }
+
+export function teamDetail(over: Record<string, unknown> = {}) {
+  return {
+    id: 't-1',
+    name: 'pwners',
+    slug: 'pwners',
+    description: 'We pwn things',
+    avatarUrl: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    score: 420,
+    rank: 2,
+    members: [
+      {
+        id: 'u-1',
+        username: 'alice',
+        avatarUrl: null,
+        role: 'CAPTAIN',
+        joinedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'u-2',
+        username: 'bob',
+        avatarUrl: '/api/v1/files/b',
+        role: 'MEMBER',
+        joinedAt: '2026-01-02T00:00:00.000Z',
+      },
+    ],
+    solves: [
+      {
+        challenge: { id: 'ch-1', slug: 'sqli-101', title: 'SQLi 101', category: 'web' },
+        user: { id: 'u-2', username: 'bob' },
+        firstBlood: true,
+        createdAt: '2026-01-03T00:00:00.000Z',
+      },
+    ],
+    ...over,
+  };
+}
+
+export const achievementStats = [
+  {
+    code: 'FIRST_SOLVE',
+    name: 'Hello, World',
+    description: 'Solve your first challenge',
+    icon: 'flag',
+    tier: 'bronze',
+    xpReward: 25,
+    unlockedCount: 3,
+    unlockPct: 30,
+  },
+  {
+    code: 'FIRST_BLOOD',
+    name: 'First Blood',
+    description: 'Be first',
+    icon: 'droplet',
+    tier: 'gold',
+    xpReward: 100,
+    unlockedCount: 1,
+    unlockPct: 10,
+  },
+  {
+    code: 'MYSTERY',
+    name: 'Mystery',
+    description: 'Unknown icon',
+    icon: 'nope',
+    tier: 'silver',
+    xpReward: 5,
+    unlockedCount: 0,
+    unlockPct: 0,
+  },
+];
+
+export function profile(over: Record<string, unknown> = {}) {
+  return {
+    id: 'u-2',
+    username: 'bob',
+    bio: 'Reverser\nand pwner',
+    country: 'FR',
+    role: 'AUTHOR',
+    avatarUrl: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    xp: 150,
+    level: 2,
+    xpForCurrent: 100,
+    xpForNext: 400,
+    progress: 50 / 300,
+    team: { id: 't-1', name: 'pwners', slug: 'pwners', role: 'CAPTAIN' },
+    solves: [
+      {
+        challenge: { id: 'ch-1', slug: 'sqli-101', title: 'SQLi 101', category: 'web' },
+        firstBlood: false,
+        createdAt: '2026-01-03T00:00:00.000Z',
+      },
+    ],
+    achievements: [
+      {
+        code: 'FIRST_SOLVE',
+        name: 'Hello, World',
+        description: 'Solve your first challenge',
+        icon: 'flag',
+        tier: 'bronze',
+        xpReward: 25,
+        unlockedAt: '2026-01-03T00:00:00.000Z',
+      },
+    ],
+    ...over,
+  };
+}
+
+export function notification(
+  type: string,
+  payload: Record<string, unknown>,
+  over: Record<string, unknown> = {},
+) {
+  return {
+    id: `n-${type}-${Math.random().toString(36).slice(2, 6)}`,
+    type,
+    payload,
+    readAt: null as string | null,
+    createdAt: '2026-01-03T10:00:00.000Z',
+    ...over,
+  };
+}

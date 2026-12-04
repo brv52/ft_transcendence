@@ -14,6 +14,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/com
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from './ThemeToggle';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 
 const NAV_LINKS = [
   { to: '/challenges', label: 'Challenges' },
@@ -75,6 +76,7 @@ export function Navbar() {
 
         <div className="ml-auto flex items-center gap-1">
           <ThemeToggle />
+          {me && <NotificationBell />}
           {status === 'guest' && (
             <>
               <Button asChild variant="ghost" size="sm">
