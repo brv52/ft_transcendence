@@ -40,6 +40,23 @@ describe('Flag submission (e2e)', () => {
     expect(await t.prisma.solve.count()).toBe(1);
   });
 
+  it('many teams solving the same challenge at once: no 5xx, one first blood, consistent values', async () => {
+    const ch = await seedChallenge(t);
+    const teams = await Promise.all(
+      Array.from({ length: 25 }, (_, i) => teamActor(t, `racer${i}`)),
+    );
+    const results = await Promise.all(
+      teams.flatMap((a) => Array.from({ length: 4 }, () => submit(a.auth, ch.id, 'FLAG{test}'))),
+    );
+    expect(results.map((r) => r.status).filter((s) => s !== 200)).toEqual([]);
+    expect(await t.prisma.solve.count({ where: { challengeId: ch.id } })).toBe(25);
+    expect(await t.prisma.solve.count({ where: { challengeId: ch.id, firstBlood: true } })).toBe(1);
+    expect(results.filter((r) => r.body.firstBlood === true)).toHaveLength(1);
+    // Every team got points once.
+    const counted = results.filter((r) => r.body.alreadySolved === false);
+    expect(counted).toHaveLength(25);
+  });
+
   it('20 parallel correct submissions from one team → exactly 1 solve, 1 XP award', async () => {
     const a = await teamActor(t, 'alice');
     const ch = await seedChallenge(t);

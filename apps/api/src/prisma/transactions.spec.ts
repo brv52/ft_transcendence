@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { isRetryableTxError, isUniqueViolation, serializable } from './transactions';
+import { backoffMs, isRetryableTxError, isUniqueViolation, serializable } from './transactions';
 
 const known = (code: string, meta?: Record<string, unknown>) =>
   new Prisma.PrismaClientKnownRequestError('x', { code, clientVersion: '5', meta });
@@ -59,6 +59,22 @@ describe('serializable', () => {
       code: 'P2034',
     });
     expect($transaction).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries up to 10 times by default', async () => {
+    const $transaction = jest.fn().mockRejectedValue(known('P2034'));
+    await expect(
+      serializable({ $transaction } as never, async () => 1, { baseDelayMs: 1, maxDelayMs: 1 }),
+    ).rejects.toMatchObject({ code: 'P2034' });
+    expect($transaction).toHaveBeenCalledTimes(10);
+  });
+
+  it('backoff is exponential, capped and fully jittered', () => {
+    const top = () => 0.999999;
+    expect([1, 2, 3, 4, 5, 6, 7].map((i) => backoffMs(i, 10, 400, top))).toEqual([
+      9, 19, 39, 79, 159, 319, 399,
+    ]);
+    expect(backoffMs(3, 10, 400, () => 0)).toBe(0);
   });
 
   it('does not retry non-retryable errors', async () => {
