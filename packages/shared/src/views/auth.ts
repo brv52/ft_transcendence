@@ -47,3 +47,24 @@ export interface RefreshResponse {
 export function isMfaChallenge(r: LoginResponse): r is { mfaRequired: true; mfaToken: string } {
   return 'mfaRequired' in r && r.mfaRequired === true;
 }
+
+/** GET /auth/sessions: one row per refresh-token family. */
+export interface SessionView {
+  id: string;
+  userAgent: string | null;
+  ip: string | null;
+  createdAt: string;
+  current: boolean;
+}
+
+/** POST /auth/2fa/setup */
+export interface TwoFaSetupView {
+  otpauthUrl: string;
+  qrDataUrl: string;
+  secret: string;
+}
+
+/** POST /auth/2fa/enable, /auth/2fa/recovery-codes */
+export interface RecoveryCodesView {
+  recoveryCodes: string[];
+}

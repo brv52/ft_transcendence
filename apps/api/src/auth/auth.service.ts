@@ -7,6 +7,7 @@ import {
   AUTH,
   type MeResponse,
   type MeUser,
+  type SessionView,
 } from '@flaghub/shared';
 import type { User } from '@prisma/client';
 import type Redis from 'ioredis';
@@ -223,7 +224,7 @@ export class AuthService {
     });
   }
 
-  async sessions(userId: string, currentRefresh: string | undefined) {
+  async sessions(userId: string, currentRefresh: string | undefined): Promise<SessionView[]> {
     const current = await this.refreshTokens.findActive(currentRefresh ?? '');
     const rows = await this.refreshTokens.listActive(userId);
     const seen = new Set<string>();

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AUTH } from '@flaghub/shared';
+import { AUTH, type RecoveryCodesView, type TwoFaSetupView } from '@flaghub/shared';
 import type { User } from '@prisma/client';
 import type Redis from 'ioredis';
 import * as QRCode from 'qrcode';
@@ -96,7 +96,7 @@ export class TwoFactorService {
     );
   }
 
-  async setup(userId: string) {
+  async setup(userId: string): Promise<TwoFaSetupView> {
     const u = await this.user(userId);
     if (u.totpEnabled) throw AppException.conflict('Two-factor authentication is already enabled');
     const secret = generateTotpSecret();
@@ -118,7 +118,7 @@ export class TwoFactorService {
     code: string,
     currentRefresh: string | undefined,
     meta: RequestMeta,
-  ) {
+  ): Promise<RecoveryCodesView> {
     const u = await this.user(userId);
     if (u.totpEnabled) throw AppException.conflict('Two-factor authentication is already enabled');
     if (!u.totpPendingEnc) throw AppException.badRequest('Start the setup first');
@@ -172,7 +172,11 @@ export class TwoFactorService {
     });
   }
 
-  async regenerateRecoveryCodes(userId: string, code: string, meta: RequestMeta) {
+  async regenerateRecoveryCodes(
+    userId: string,
+    code: string,
+    meta: RequestMeta,
+  ): Promise<RecoveryCodesView> {
     const u = await this.user(userId);
     if (!u.totpEnabled) throw AppException.conflict('Two-factor authentication is not enabled');
     if (!(await this.checkCode(u, u.totpSecretEnc, code))) throw invalidCode();
