@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { NotificationPayload } from '@flaghub/shared';
+import type { NotificationList, NotificationListQuery, NotificationPayload } from '@flaghub/shared';
 import type { Notification, NotificationType, Prisma } from '@prisma/client';
+import { AppException } from '../common/errors/app.exception';
+import { pageArgs } from '../common/http/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 
@@ -50,5 +52,45 @@ export class NotificationsService {
     });
     for (const n of rows)
       this.realtime.toUser(n.userId, 'notification:new', toNotificationPayload(n));
+  }
+
+  // ---- Inbox (REST) ---------------------------------------------------------------------------
+
+  async list(userId: string, q: NotificationListQuery): Promise<NotificationList> {
+    const where: Prisma.NotificationWhereInput = { userId, ...(q.unread ? { readAt: null } : {}) };
+    const [rows, total, unread] = await Promise.all([
+      this.prisma.notification.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(q),
+      }),
+      this.prisma.notification.count({ where }),
+      this.prisma.notification.count({ where: { userId, readAt: null } }),
+    ]);
+    return {
+      items: rows.map(toNotificationPayload),
+      page: q.page,
+      pageSize: q.pageSize,
+      total,
+      unread,
+    };
+  }
+
+  /** Someone else's notification is reported as missing (no IDOR oracle). Idempotent. */
+  async markRead(userId: string, id: string): Promise<NotificationPayload> {
+    const n = await this.prisma.notification.findFirst({ where: { id, userId } });
+    if (!n) throw AppException.notFound('Notification not found');
+    if (n.readAt) return toNotificationPayload(n);
+    return toNotificationPayload(
+      await this.prisma.notification.update({ where: { id }, data: { readAt: new Date() } }),
+    );
+  }
+
+  async markAllRead(userId: string): Promise<{ updated: number }> {
+    const { count } = await this.prisma.notification.updateMany({
+      where: { userId, readAt: null },
+      data: { readAt: new Date() },
+    });
+    return { updated: count };
   }
 }
