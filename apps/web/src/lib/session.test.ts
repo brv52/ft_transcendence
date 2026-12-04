@@ -40,6 +40,51 @@ describe('Session', () => {
     });
   });
 
+  it('treats 204 (no refresh cookie) as a guest without parsing a body', async () => {
+    const s = new Session(vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    s.set('stale');
+    expect(await s.refresh()).toBeNull();
+    expect(s.accessToken).toBeNull();
+  });
+
+  it('a rate-limited refresh waits for Retry-After once and keeps the session', async () => {
+    vi.useFakeTimers();
+    try {
+      const limited = () => new Response(null, { status: 429, headers: { 'Retry-After': '2' } });
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(limited())
+        .mockResolvedValueOnce(json(200, { accessToken: 'fresh' }));
+      const s = new Session(fetchImpl);
+      const p = s.refresh();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await p).toBe('fresh');
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+      // Still limited after the wait, or a long window: keep the token, report "not now".
+      fetchImpl.mockResolvedValueOnce(limited()).mockResolvedValueOnce(limited());
+      const q = s.refresh();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await q).toBeNull();
+      expect(s.accessToken).toBe('fresh');
+      fetchImpl.mockResolvedValueOnce(
+        new Response(null, { status: 429, headers: { 'Retry-After': '60' } }),
+      );
+      expect(await s.refresh()).toBeNull();
+      expect(fetchImpl).toHaveBeenCalledTimes(5);
+      expect(s.accessToken).toBe('fresh');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a 5xx refresh keeps the session', async () => {
+    const s = new Session(vi.fn().mockResolvedValue(json(503, { message: 'down' })));
+    s.set('kept');
+    expect(await s.refresh()).toBeNull();
+    expect(s.accessToken).toBe('kept');
+  });
+
   it('keeps the current token on a network error', async () => {
     const s = new Session(vi.fn().mockRejectedValue(new TypeError('offline')));
     s.set('kept');

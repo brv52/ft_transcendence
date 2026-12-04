@@ -97,11 +97,15 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const token = refreshCookie(req);
+    // No cookie = a guest, not an error: the SPA asks on every load and a 401 would show up in
+    // the browser console as a failed request.
+    if (!token) {
+      res.status(HttpStatus.NO_CONTENT);
+      return undefined;
+    }
     try {
-      const { accessToken, refresh } = await this.auth.refresh(
-        refreshCookie(req),
-        requestMeta(req),
-      );
+      const { accessToken, refresh } = await this.auth.refresh(token, requestMeta(req));
       setRefreshCookie(res, refresh);
       return { accessToken };
     } catch (err) {

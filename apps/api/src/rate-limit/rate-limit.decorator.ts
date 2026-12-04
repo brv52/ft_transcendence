@@ -1,4 +1,6 @@
 import { SetMetadata } from '@nestjs/common';
+import { AUTH } from '@flaghub/shared';
+import type { Request } from 'express';
 
 export interface RateLimitRule {
   /** Short name used in the Redis key and logs, e.g. "auth". */
@@ -9,6 +11,8 @@ export interface RateLimitRule {
   by: 'ip' | 'user' | 'team';
   /** Optional route param that further scopes the counter (e.g. the challenge id). */
   param?: string;
+  /** Requests for which the rule does not apply (still subject to the global limit). */
+  unless?: (req: Request) => boolean;
 }
 
 export const RATE_LIMIT_RULES = 'flaghub:rateLimitRules';
@@ -24,7 +28,16 @@ export const SkipRateLimit = () => SetMetadata(SKIP_RATE_LIMIT, true);
 export const LIMITS = {
   global: { name: 'global', limit: 300, windowSec: 60, by: 'ip' },
   auth: { name: 'auth', limit: 10, windowSec: 60, by: 'ip' },
-  refresh: { name: 'refresh', limit: 30, windowSec: 60, by: 'ip' },
+  // A refresh without the cookie is a guest probe answered with 204 and no DB work: it must not
+  // spend the budget of logged-in users sharing the IP (campus NAT).
+  refresh: {
+    name: 'refresh',
+    limit: 30,
+    windowSec: 60,
+    by: 'ip',
+    unless: (req) =>
+      !(req.cookies as Record<string, unknown> | undefined)?.[AUTH.refreshCookieName],
+  },
   submit: { name: 'submit', limit: 10, windowSec: 60, by: 'team', param: 'id' },
   instanceStart: { name: 'instance-start', limit: 5, windowSec: 60, by: 'team' },
 } as const satisfies Record<string, RateLimitRule>;

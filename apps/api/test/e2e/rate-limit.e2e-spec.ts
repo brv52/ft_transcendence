@@ -1,6 +1,6 @@
-import { createTestApp, type TestApp } from '../helpers/app';
+import { createTestApp, CSRF, type TestApp } from '../helpers/app';
 import { seedChallenge } from '../helpers/challenges';
-import { actor, PASSWORD, seedUser, teamActor } from '../helpers/users';
+import { actor, login, PASSWORD, seedUser, teamActor } from '../helpers/users';
 
 describe('Rate limiting (e2e)', () => {
   let t: TestApp;
@@ -63,5 +63,17 @@ describe('Rate limiting (e2e)', () => {
     const other = await teamActor(t, 'other');
     await submit(other.auth, a.id).expect(200);
     expect(await t.prisma.submission.count()).toBe(12);
+  });
+
+  it('cookieless refreshes (guests) do not spend the per-IP refresh budget', async () => {
+    await seedUser(t, 'erin');
+    for (let i = 0; i < 35; i++) await t.http().post('/api/v1/auth/refresh').set(CSRF).expect(204);
+    const { refresh } = await login(t, 'erin');
+    await t
+      .http()
+      .post('/api/v1/auth/refresh')
+      .set(CSRF)
+      .set('Cookie', `fh_rt=${refresh}`)
+      .expect(200);
   });
 });

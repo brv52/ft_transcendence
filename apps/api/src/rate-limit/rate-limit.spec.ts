@@ -154,10 +154,13 @@ describe('rate limit guards', () => {
   });
 
   it('route guard applies class then handler rules, setting headers', async () => {
-    const { ctx: c, res } = ctx({
-      cls: { [RATE_LIMIT_RULES]: [LIMITS.refresh] },
-      handler: { [RATE_LIMIT_RULES]: [LIMITS.auth] },
-    });
+    const { ctx: c, res } = ctx(
+      {
+        cls: { [RATE_LIMIT_RULES]: [LIMITS.refresh] },
+        handler: { [RATE_LIMIT_RULES]: [LIMITS.auth] },
+      },
+      req({ cookies: { fh_rt: 'x' } } as never),
+    );
     await expect(guard().canActivate(c)).resolves.toBe(true);
     expect(limiter.hit.mock.calls.map((x) => [x[1], x[2]])).toEqual([
       [30, 60],
@@ -216,5 +219,13 @@ describe('rate limit guards', () => {
       ctx({ handler: { [RATE_LIMIT_RULES]: [LIMITS.auth] } }, req({ user })).ctx,
     );
     expect(findUnique).not.toHaveBeenCalled();
+  });
+
+  it('skips a rule whose `unless` matches the request (refresh without a cookie)', async () => {
+    const rules = { handler: { [RATE_LIMIT_RULES]: [LIMITS.refresh] } };
+    await guard().canActivate(ctx(rules, req({ cookies: {} } as never)).ctx);
+    expect(limiter.hit).not.toHaveBeenCalled();
+    await guard().canActivate(ctx(rules, req({ cookies: { fh_rt: 'x' } } as never)).ctx);
+    expect(limiter.hit).toHaveBeenCalledTimes(1);
   });
 });

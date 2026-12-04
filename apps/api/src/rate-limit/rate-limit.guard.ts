@@ -59,7 +59,7 @@ abstract class BaseRateLimitGuard implements CanActivate {
       return true;
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const res = ctx.switchToHttp().getResponse<Response>();
-    const rules = this.rules(ctx);
+    const rules = this.rules(ctx).filter((r) => !r.unless?.(req));
     const teamId = rules.some((x) => x.by === 'team') ? await this.team(req) : undefined;
     for (const rule of rules) {
       const r = await this.limiter.hit(rateLimitKey(rule, req, teamId), rule.limit, rule.windowSec);

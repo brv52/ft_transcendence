@@ -263,7 +263,11 @@ describe('Auth (e2e)', () => {
     it('rejects unknown, missing and expired tokens and clears the cookie', async () => {
       const res = await refresh('nope').expect(401);
       expect(String(res.headers['set-cookie'])).toMatch(/fh_rt=;/);
-      await refresh(undefined).expect(401);
+      // No cookie at all is a guest: 204 with no body and no cookie change.
+      const guest = await refresh(undefined).expect(204);
+      expect(guest.text).toBe('');
+      expect(guest.headers['set-cookie']).toBeUndefined();
+      await refresh(undefined, false).expect(403);
       const { refresh: r1 } = await login(t, 'erin');
       await t.prisma.refreshToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
       await refresh(r1).expect(401);

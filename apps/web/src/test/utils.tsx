@@ -41,12 +41,8 @@ export interface RecordedCall {
 export function mockApi(routes: MockRoute[] = []) {
   const calls: RecordedCall[] = [];
   const table: MockRoute[] = [
-    {
-      method: 'POST',
-      path: '/auth/refresh',
-      status: 401,
-      body: { statusCode: 401, error: 'Unauthorized', message: 'No session' },
-    },
+    // A guest has no refresh cookie: the API answers 204.
+    { method: 'POST', path: '/auth/refresh', status: 204 },
     { method: 'GET', path: '/ctf', body: ctfStatus() },
     { method: 'GET', path: '/scoreboard', body: [] },
     ...routes,
