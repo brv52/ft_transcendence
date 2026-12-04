@@ -1,5 +1,6 @@
 import { createTestApp, type TestApp } from '../helpers/app';
-import { PASSWORD, seedUser } from '../helpers/users';
+import { seedChallenge } from '../helpers/challenges';
+import { actor, PASSWORD, seedUser, teamActor } from '../helpers/users';
 
 describe('Rate limiting (e2e)', () => {
   let t: TestApp;
@@ -39,5 +40,28 @@ describe('Rate limiting (e2e)', () => {
   it('never limits health probes', async () => {
     for (let i = 0; i < 320; i++) await t.http().get('/api/v1/health');
     await t.http().get('/api/v1/health').expect(200);
+  });
+
+  it('limits flag submissions to 10/min per team and challenge, shared by teammates', async () => {
+    const cap = await teamActor(t, 'cap');
+    const mate = await actor(t, 'mate');
+    await t
+      .http()
+      .post('/api/v1/teams/join')
+      .set(mate.auth)
+      .send({ inviteCode: cap.inviteCode })
+      .expect(200);
+    const [a, b] = [await seedChallenge(t), await seedChallenge(t)];
+    const submit = (auth: Record<string, string>, id: string) =>
+      t.http().post(`/api/v1/challenges/${id}/submit`).set(auth).send({ flag: 'FLAG{no}' });
+    for (let i = 0; i < 10; i++) await submit(i % 2 ? cap.auth : mate.auth, a.id).expect(200);
+    const res = await submit(cap.auth, a.id).expect(429);
+    expect(res.body).toMatchObject({ code: 'RATE_LIMITED', details: { limit: 'submit' } });
+    await submit(mate.auth, a.id).expect(429);
+    // Other challenges and other teams keep their own budget.
+    await submit(cap.auth, b.id).expect(200);
+    const other = await teamActor(t, 'other');
+    await submit(other.auth, a.id).expect(200);
+    expect(await t.prisma.submission.count()).toBe(12);
   });
 });

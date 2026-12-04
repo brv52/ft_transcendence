@@ -12,6 +12,7 @@ import type { AuthedRequest } from '../auth/auth.types';
 import { AppException } from '../common/errors/app.exception';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/config.schema';
+import { PrismaService } from '../prisma/prisma.service';
 import {
   LIMITS,
   RATE_LIMIT_RULES,
@@ -21,10 +22,14 @@ import {
 import { RateLimitService } from './rate-limit.service';
 
 /** Builds the counter identity for a rule; null when the rule cannot apply. */
-export function rateLimitKey(rule: RateLimitRule, req: AuthedRequest): string {
+export function rateLimitKey(
+  rule: RateLimitRule,
+  req: AuthedRequest,
+  teamId: string | null | undefined = req.user?.teamId,
+): string {
   const ip = req.ip ?? 'unknown';
   let subject: string;
-  if (rule.by === 'team' && req.user?.teamId) subject = `team:${req.user.teamId}`;
+  if (rule.by === 'team' && req.user && teamId) subject = `team:${teamId}`;
   else if ((rule.by === 'team' || rule.by === 'user') && req.user) subject = `user:${req.user.id}`;
   else subject = `ip:${ip}`;
   const scope = rule.param ? `:${String(req.params?.[rule.param] ?? '')}` : '';
@@ -41,6 +46,11 @@ abstract class BaseRateLimitGuard implements CanActivate {
 
   protected abstract rules(ctx: ExecutionContext): RateLimitRule[];
 
+  /** Team used by `team` rules; defaults to the access-token claim. */
+  protected team(req: AuthedRequest): Promise<string | null | undefined> {
+    return Promise.resolve(req.user?.teamId);
+  }
+
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (ctx.getType() !== 'http' || !this.config.RATE_LIMIT_ENABLED) return true;
     if (
@@ -49,8 +59,10 @@ abstract class BaseRateLimitGuard implements CanActivate {
       return true;
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const res = ctx.switchToHttp().getResponse<Response>();
-    for (const rule of this.rules(ctx)) {
-      const r = await this.limiter.hit(rateLimitKey(rule, req), rule.limit, rule.windowSec);
+    const rules = this.rules(ctx);
+    const teamId = rules.some((x) => x.by === 'team') ? await this.team(req) : undefined;
+    for (const rule of rules) {
+      const r = await this.limiter.hit(rateLimitKey(rule, req, teamId), rule.limit, rule.windowSec);
       res.setHeader('X-RateLimit-Limit', String(rule.limit));
       res.setHeader('X-RateLimit-Remaining', String(r.remaining));
       res.setHeader('X-RateLimit-Reset', String(r.resetSec));
@@ -94,8 +106,19 @@ export class RouteRateLimitGuard extends BaseRateLimitGuard {
     reflector: Reflector,
     limiter: RateLimitService,
     @Inject(APP_CONFIG) config: AppConfig,
+    private readonly prisma: PrismaService,
   ) {
     super(reflector, limiter, config);
+  }
+
+  /** The token's `tid` can be 15 minutes stale: a fresh teammate must share the team budget. */
+  protected override async team(req: AuthedRequest): Promise<string | null | undefined> {
+    if (!req.user) return undefined;
+    const m = await this.prisma.teamMember.findUnique({
+      where: { userId: req.user.id },
+      select: { teamId: true },
+    });
+    return m?.teamId ?? null;
   }
 
   protected rules(ctx: ExecutionContext): RateLimitRule[] {

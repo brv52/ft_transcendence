@@ -9,6 +9,7 @@ import {
   type RateLimitRule,
   SKIP_RATE_LIMIT,
 } from './rate-limit.decorator';
+import type { PrismaService } from '../prisma/prisma.service';
 import { GlobalRateLimitGuard, RouteRateLimitGuard, rateLimitKey } from './rate-limit.guard';
 import { RateLimitService } from './rate-limit.service';
 
@@ -134,11 +135,17 @@ describe('rate limit guards', () => {
   }
   const limiter = { hit: jest.fn() } as unknown as jest.Mocked<RateLimitService>;
   const cfg = (enabled = true) => ({ RATE_LIMIT_ENABLED: enabled }) as AppConfig;
-  const guard = (enabled = true) => new RouteRateLimitGuard(new Reflector(), limiter, cfg(enabled));
+  const findUnique = jest.fn();
+  const prisma = { teamMember: { findUnique } } as unknown as PrismaService;
+  const guard = (enabled = true) =>
+    new RouteRateLimitGuard(new Reflector(), limiter, cfg(enabled), prisma);
   const global = () => new GlobalRateLimitGuard(new Reflector(), limiter, cfg());
   const ok = { allowed: true, count: 1, remaining: 9, resetSec: 60 };
 
-  beforeEach(() => limiter.hit.mockResolvedValue(ok));
+  beforeEach(() => {
+    limiter.hit.mockResolvedValue(ok);
+    findUnique.mockReset();
+  });
 
   it('global guard applies only the 300/min per-IP rule', async () => {
     const { ctx: c } = ctx({ handler: { [RATE_LIMIT_RULES]: [LIMITS.auth] } });
@@ -183,5 +190,31 @@ describe('rate limit guards', () => {
     const ws = { ...ctx().ctx, getType: () => 'ws' } as unknown as ExecutionContext;
     await expect(guard().canActivate(ws)).resolves.toBe(true);
     expect(limiter.hit).not.toHaveBeenCalled();
+  });
+
+  it('team rules use the current membership, not the possibly stale token claim', async () => {
+    const fresh0 = { ...user, teamId: null };
+    const rules = { handler: { [RATE_LIMIT_RULES]: [LIMITS.submit] } };
+    findUnique.mockResolvedValueOnce({ teamId: 't9' });
+    await guard().canActivate(ctx(rules, req({ user: fresh0, params: { id: 'c1' } })).ctx);
+    expect(findUnique).toHaveBeenCalledWith({ where: { userId: 'u1' }, select: { teamId: true } });
+    const fresh = rateLimitKey(LIMITS.submit, req({ user: fresh0, params: { id: 'c1' } }), 't9');
+    expect(limiter.hit.mock.calls[0]![0]).toBe(fresh);
+
+    // Left the team since the token was issued → per-user budget.
+    findUnique.mockResolvedValueOnce(null);
+    const stale = { ...user, teamId: 'gone' };
+    await guard().canActivate(ctx(rules, req({ user: stale, params: { id: 'c1' } })).ctx);
+    expect(limiter.hit.mock.calls[1]![0]).toBe(
+      rateLimitKey({ ...LIMITS.submit, by: 'user' }, req({ user, params: { id: 'c1' } })),
+    );
+  });
+
+  it('does not query membership for anonymous requests or non-team rules', async () => {
+    await guard().canActivate(ctx({ handler: { [RATE_LIMIT_RULES]: [LIMITS.submit] } }).ctx);
+    await guard().canActivate(
+      ctx({ handler: { [RATE_LIMIT_RULES]: [LIMITS.auth] } }, req({ user })).ctx,
+    );
+    expect(findUnique).not.toHaveBeenCalled();
   });
 });
