@@ -7,6 +7,8 @@ import {
   type StartJob,
   type StopJob,
   type InstanceView,
+  type AdminInstanceView,
+  type Paginated,
 } from '@flaghub/shared';
 import type { Challenge, Instance, InstanceStatus, Prisma } from '@prisma/client';
 import type { Queue } from 'bullmq';
@@ -328,7 +330,7 @@ export class InstancesService {
 
   // ---- Admin ----------------------------------------------------------------------------------
 
-  async adminList(q: AdminInstanceListQuery) {
+  async adminList(q: AdminInstanceListQuery): Promise<Paginated<AdminInstanceView>> {
     const where: Prisma.InstanceWhereInput = {
       ...(q.status ? { status: q.status } : q.active ? { status: { in: VISIBLE } } : {}),
       ...(q.teamId ? { teamId: q.teamId } : {}),

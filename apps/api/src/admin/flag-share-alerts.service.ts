@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { FlagShareAlertPayload, FlagShareAlertQuery } from '@flaghub/shared';
+import type { FlagShareAlertQuery, FlagShareAlertView } from '@flaghub/shared';
 import type { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
@@ -19,9 +19,7 @@ export type AlertRow = Prisma.FlagShareAlertGetPayload<{
   include: typeof FLAG_SHARE_ALERT_INCLUDE;
 }>;
 
-export function toFlagShareAlertView(
-  a: AlertRow,
-): FlagShareAlertPayload & { resolvedAt: string | null } {
+export function toFlagShareAlertView(a: AlertRow): FlagShareAlertView {
   const u = a.submission.user;
   return {
     id: a.id,

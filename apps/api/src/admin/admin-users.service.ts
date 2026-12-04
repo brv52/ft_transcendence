@@ -4,6 +4,7 @@ import {
   type AdminUserListQuery,
   type AdminUserUpdateDto,
   levelForXp,
+  type AdminUserView,
 } from '@flaghub/shared';
 import type { Prisma, Team, TeamMember, User } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
@@ -22,7 +23,7 @@ import { teamSummary, TeamsService } from '../teams/teams.service';
 type UserWithTeam = User & { membership: (TeamMember & { team: Team }) | null };
 
 /** Admin view of a user (§10.3 /admin/users); still never exposes hashes or secrets. */
-export function toAdminUser(u: UserWithTeam) {
+export function toAdminUser(u: UserWithTeam): AdminUserView {
   return {
     id: u.id,
     email: u.email,

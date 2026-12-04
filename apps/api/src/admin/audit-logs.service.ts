@@ -1,3 +1,4 @@
+import { type AuditLogView, type Paginated } from '@flaghub/shared';
 import { Injectable } from '@nestjs/common';
 import type { AuditLogQuery } from '@flaghub/shared';
 import type { Prisma } from '@prisma/client';
@@ -8,7 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 export class AuditLogsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(q: AuditLogQuery) {
+  async list(q: AuditLogQuery): Promise<Paginated<AuditLogView>> {
     const where: Prisma.AuditLogWhereInput = {
       ...(q.action ? { action: q.action } : {}),
       ...(q.actorId ? { actorId: q.actorId } : {}),
