@@ -18,6 +18,7 @@ import type {
   TeamInviteView,
   TeamListItem,
   UserProfile,
+  SessionView,
 } from '@flaghub/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, ApiError } from './api';
@@ -47,6 +48,7 @@ export const qk = {
   notifications: (page: number, unread: boolean) => ['notifications', page, unread] as const,
   unread: ['notifications', 'unread'] as const,
   announcements: ['announcements'] as const,
+  sessions: ['me', 'sessions'] as const,
 };
 
 export interface CategoryView {
@@ -227,3 +229,10 @@ export const useAnnouncements = () =>
     queryFn: () => api.get<AnnouncementPayload[]>('/announcements', { auth: false }),
     staleTime: 60_000,
   });
+
+export function useSessions() {
+  return useQuery({
+    queryKey: qk.sessions,
+    queryFn: () => api.get<SessionView[]>('/auth/sessions'),
+  });
+}

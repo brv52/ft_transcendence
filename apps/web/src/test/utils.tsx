@@ -123,27 +123,37 @@ export function ctfStatus(over: Record<string, unknown> = {}) {
 }
 
 export function meResponse(
-  over: { role?: string; username?: string; xp?: number; team?: unknown } = {},
+  over: {
+    role?: string;
+    username?: string;
+    xp?: number;
+    team?: unknown;
+    totpEnabled?: boolean;
+    bio?: string | null;
+    country?: string | null;
+    avatarUrl?: string | null;
+  } = {},
 ) {
   const username = over.username ?? 'alice';
+  const totpEnabled = over.totpEnabled ?? false;
   return {
     user: {
       id: 'u-1',
       email: `${username}@example.com`,
       username,
       role: over.role ?? 'PLAYER',
-      bio: null,
-      country: null,
-      avatarUrl: null,
+      bio: over.bio ?? null,
+      country: over.country ?? null,
+      avatarUrl: over.avatarUrl ?? null,
       xp: over.xp ?? 150,
       level: 2,
-      totpEnabled: false,
+      totpEnabled,
       createdAt: '2026-01-01T00:00:00.000Z',
     },
     team: over.team ?? null,
     xp: over.xp ?? 150,
     level: 2,
-    totpEnabled: false,
+    totpEnabled,
   };
 }
 

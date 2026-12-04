@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Avatar } from '@/components/Avatar';
 import { CopyButton } from '@/components/CopyButton';
 import { PresenceDot } from '@/components/PresenceDot';
+import { AvatarUpload } from '@/components/upload/AvatarUpload';
 import { ConfirmDialog } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -218,7 +219,14 @@ function Settings({ team }: { team: TeamDetail }) {
       <CardHeader>
         <CardTitle className="text-base">Settings</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-6">
+        <AvatarUpload
+          name={team.name}
+          url={team.avatarUrl}
+          base={`/teams/${team.id}`}
+          kind="TEAM_AVATAR"
+          onChange={changed}
+        />
         <form onSubmit={onSubmit} noValidate className="space-y-4" aria-label="Team settings">
           <FormError message={errors.root?.server?.message} />
           <Field label="Team name" error={errors.name?.message}>

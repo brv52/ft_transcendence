@@ -21,3 +21,15 @@ export async function downloadFile(url: string, name: string): Promise<void> {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 0);
 }
+
+/** Saves in-memory text (e.g. recovery codes) as a file. */
+export function saveText(name: string, text: string): void {
+  const href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 0);
+}

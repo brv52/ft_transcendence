@@ -1,4 +1,4 @@
-import type { RouteObject } from 'react-router-dom';
+import { Navigate, type RouteObject } from 'react-router-dom';
 import { Layout } from '@/components/layout/Layout';
 import { HomePage } from '@/pages/HomePage';
 import { LoginPage } from '@/pages/LoginPage';
@@ -20,6 +20,19 @@ const TeamPage = lazyNamed(() => import('@/pages/TeamPage'), 'TeamPage');
 const MyTeamPage = lazyNamed(() => import('@/pages/MyTeamPage'), 'MyTeamPage');
 const ProfilePage = lazyNamed(() => import('@/pages/ProfilePage'), 'ProfilePage');
 const NotificationsPage = lazyNamed(() => import('@/pages/NotificationsPage'), 'NotificationsPage');
+const SettingsLayout = lazyNamed(() => import('@/pages/settings/SettingsLayout'), 'SettingsLayout');
+const ProfileSettings = lazyNamed(
+  () => import('@/pages/settings/ProfileSettings'),
+  'ProfileSettings',
+);
+const SecuritySettings = lazyNamed(
+  () => import('@/pages/settings/SecuritySettings'),
+  'SecuritySettings',
+);
+const AccountSettings = lazyNamed(
+  () => import('@/pages/settings/AccountSettings'),
+  'AccountSettings',
+);
 const PrivacyPage = lazyNamed(() => import('@/pages/legal/PrivacyPage'), 'PrivacyPage');
 const TermsPage = lazyNamed(() => import('@/pages/legal/TermsPage'), 'TermsPage');
 
@@ -74,6 +87,20 @@ export const routes: RouteObject[] = [
         ),
       },
       { path: '/users/:username', element: <ProfilePage /> },
+      {
+        path: '/settings',
+        element: (
+          <RequireAuth>
+            <SettingsLayout />
+          </RequireAuth>
+        ),
+        children: [
+          { index: true, element: <Navigate to="profile" replace /> },
+          { path: 'profile', element: <ProfileSettings /> },
+          { path: 'security', element: <SecuritySettings /> },
+          { path: 'account', element: <AccountSettings /> },
+        ],
+      },
       {
         path: '/notifications',
         element: (
