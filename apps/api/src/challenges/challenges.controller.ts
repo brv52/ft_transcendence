@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
@@ -18,6 +19,9 @@ import {
   ChallengeListQuery as ChallengeListQuerySchema,
   ChallengePatchDto as ChallengePatchSchema,
   ChallengeUpsertDto as ChallengeUpsertSchema,
+  ChallengeFlagCreateDto as ChallengeFlagCreateSchema,
+  ChallengeFlagPatchDto as ChallengeFlagPatchSchema,
+  DeploySpec as DeploySpecSchema,
   FlagSubmitDto as FlagSubmitSchema,
   HintUpsertDto as HintUpsertSchema,
 } from '@flaghub/shared';
@@ -32,6 +36,7 @@ import { ScoringService } from '../scoring/scoring.service';
 import { AuthorChallengesService } from './author-challenges.service';
 import { ChallengeImportService } from './challenge-import.service';
 import { ChallengesService } from './challenges.service';
+import { ChecksService } from './checks.service';
 
 class ChallengeListQuery extends createZodDto(ChallengeListQuerySchema) {}
 class ChallengeUpsertDto extends createZodDto(ChallengeUpsertSchema) {}
@@ -44,6 +49,13 @@ class HintPatchDto extends createZodDto(
   }),
 ) {}
 class AdminChallengeStateDto extends createZodDto(AdminChallengeStateSchema) {}
+class ChallengeFlagCreateDto extends createZodDto(ChallengeFlagCreateSchema) {}
+class ChallengeFlagPatchDto extends createZodDto(
+  ChallengeFlagPatchSchema.refine((v) => Object.keys(v).length > 0, {
+    message: 'Nothing to update',
+  }),
+) {}
+class DeploySpecDto extends createZodDto(DeploySpecSchema) {}
 
 const uuid = new ParseUUIDPipe();
 
@@ -93,7 +105,16 @@ export class ChallengesController {
 @Roles('AUTHOR', 'ADMIN')
 @Controller('author')
 export class AuthorChallengesController {
-  constructor(private readonly author: AuthorChallengesService) {}
+  constructor(
+    private readonly author: AuthorChallengesService,
+    private readonly checks: ChecksService,
+  ) {}
+
+  /** `flaghub/chal-*` images built on the Docker host (asked to the orchestrator). */
+  @Get('images')
+  images() {
+    return this.author.images();
+  }
 
   @Get('challenges')
   list(@CurrentUser() user: AuthUser) {
@@ -129,6 +150,55 @@ export class AuthorChallengesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', uuid) id: string, @CurrentUser() user: AuthUser) {
     return this.author.remove(id, user);
+  }
+
+  @Post('challenges/:id/flags')
+  addFlag(
+    @Param('id', uuid) id: string,
+    @Body() dto: ChallengeFlagCreateDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.author.addFlag(id, dto, user);
+  }
+
+  @Patch('challenges/:id/flags/:flagId')
+  updateFlag(
+    @Param('id', uuid) id: string,
+    @Param('flagId', uuid) flagId: string,
+    @Body() dto: ChallengeFlagPatchDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.author.updateFlag(id, flagId, dto, user);
+  }
+
+  @Delete('challenges/:id/flags/:flagId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeFlag(
+    @Param('id', uuid) id: string,
+    @Param('flagId', uuid) flagId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.author.removeFlag(id, flagId, user);
+  }
+
+  @Put('challenges/:id/deploy')
+  setDeploy(
+    @Param('id', uuid) id: string,
+    @Body() dto: DeploySpecDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.author.setDeploy(id, dto, user);
+  }
+
+  @Post('challenges/:id/check')
+  @HttpCode(HttpStatus.ACCEPTED)
+  runCheck(@Param('id', uuid) id: string, @CurrentUser() user: AuthUser) {
+    return this.checks.run(id, user);
+  }
+
+  @Get('challenges/:id/checks')
+  listChecks(@Param('id', uuid) id: string, @CurrentUser() user: AuthUser) {
+    return this.checks.list(id, user);
   }
 
   @Post('challenges/:id/hints')

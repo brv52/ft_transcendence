@@ -9,12 +9,19 @@ import {
   ChallengesController,
 } from './challenges.controller';
 import { ChallengesService } from './challenges.service';
+import { ChecksService } from './checks.service';
 import { FlagService } from './flag.service';
 
 @Module({
   imports: [TeamsModule, FileStorageModule],
   controllers: [ChallengesController, AuthorChallengesController, AdminChallengesController],
-  providers: [ChallengesService, AuthorChallengesService, FlagService, ChallengeImportService],
+  providers: [
+    ChallengesService,
+    AuthorChallengesService,
+    FlagService,
+    ChallengeImportService,
+    ChecksService,
+  ],
   exports: [ChallengesService, AuthorChallengesService, FlagService],
 })
 export class ChallengesModule {}
