@@ -12,6 +12,7 @@ import {
   type InstanceJobResult,
   instanceJobId,
 } from '@flaghub/shared';
+import type { Prisma } from '@prisma/client';
 import type { Queue, QueueEvents } from 'bullmq';
 import type Redis from 'ioredis';
 import { APP_CONFIG } from '../config/config.module';
@@ -34,7 +35,7 @@ export function parseJobId(jobId: string): { kind: 'start' | 'stop'; instanceId:
 /** Strips the orchestrator's error to a stable code (no stack traces or paths shown to players). */
 export function publicError(reason: string | undefined): string {
   const code =
-    /^(IMAGE_NOT_FOUND|NO_FREE_PORT|NOT_READY|INVALID_JOB|START_TIMEOUT|QUEUE_UNAVAILABLE)\b/.exec(
+    /^(IMAGE_NOT_FOUND|NO_FREE_PORT|NOT_READY|INVALID_JOB|START_TIMEOUT|QUEUE_UNAVAILABLE|CAPACITY)\b/.exec(
       reason ?? '',
     );
   return code ? code[1]! : 'START_FAILED';
@@ -97,7 +98,9 @@ export class InstanceSyncService implements OnModuleInit, OnModuleDestroy {
   private async row(instanceId: string) {
     return this.prisma.instance.findUnique({
       where: { id: instanceId },
-      include: { challenge: { select: { id: true, title: true, instanceType: true } } },
+      include: {
+        challenge: { select: { id: true, title: true, deploySpec: true, attackboxEnabled: true } },
+      },
     });
   }
 
@@ -112,14 +115,26 @@ export class InstanceSyncService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async applyStarted(r: Extract<InstanceJobResult, { kind: 'start' }>): Promise<void> {
-    const moved = await this.prisma.instance.updateMany({
-      where: { id: r.instanceId, status: 'STARTING' },
-      data: {
-        status: 'RUNNING',
-        containerId: r.containerId,
-        networkId: r.networkId,
-        hostPort: r.hostPort,
-      },
+    const moved = await this.prisma.$transaction(async (tx) => {
+      const m = await tx.instance.updateMany({
+        where: { id: r.instanceId, status: 'STARTING' },
+        data: {
+          status: 'RUNNING',
+          endpoints: (r.endpoints ?? []) as unknown as Prisma.InputJsonValue,
+          networks: r.networks ?? [],
+        },
+      });
+      if (m.count && r.containers?.length) {
+        await tx.instanceContainer.createMany({
+          data: r.containers.map((c) => ({
+            instanceId: r.instanceId,
+            hostName: c.hostName,
+            containerId: c.containerId,
+          })),
+          skipDuplicates: true,
+        });
+      }
+      return m;
     });
     const row = await this.row(r.instanceId);
     if (!row) return;

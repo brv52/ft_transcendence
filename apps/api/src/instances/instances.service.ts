@@ -10,11 +10,18 @@ import {
   type AdminInstanceView,
   type Paginated,
 } from '@flaghub/shared';
-import type { Challenge, Instance, InstanceStatus, Prisma } from '@prisma/client';
+import type {
+  Challenge,
+  Instance,
+  InstanceContainer,
+  InstanceStatus,
+  Prisma,
+} from '@prisma/client';
 import type { Queue } from 'bullmq';
 import type Redis from 'ioredis';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
+import { deployOf, deploySummary, hasDeployment, toEndpoints } from '../challenges/deployment';
 import { FlagService } from '../challenges/flag.service';
 import { AppException } from '../common/errors/app.exception';
 import { pageArgs, paginated } from '../common/http/pagination';
@@ -36,7 +43,10 @@ const VISIBLE: InstanceStatus[] = ['STARTING', 'RUNNING', 'STOPPING'];
 const START_LOCK = 'lock:instances:start';
 const JOB_RETENTION = { removeOnComplete: { age: 3600 }, removeOnFail: { age: 24 * 3600 } };
 
-type WithChallenge = Instance & { challenge: Pick<Challenge, 'id' | 'title' | 'instanceType'> };
+type WithChallenge = Instance & {
+  challenge: Pick<Challenge, 'id' | 'title' | 'deploySpec' | 'attackboxEnabled'>;
+  containers?: Pick<InstanceContainer, 'hostName' | 'containerId'>[];
+};
 
 /**
  * Challenge instances, API side (§13): limits under a Redis lock, the DB row as the source of
@@ -62,28 +72,28 @@ export class InstancesService {
   // ---- Views ----------------------------------------------------------------------------------
 
   view(i: WithChallenge): InstanceView {
-    const running = i.status === 'RUNNING' && i.hostPort !== null;
     const host = this.config.PUBLIC_HOST;
+    const endpoints = i.status === 'RUNNING' ? toEndpoints(i.endpoints, host) : [];
+    const first = endpoints[0];
     return {
       id: i.id,
       challengeId: i.challengeId,
       challengeTitle: i.challenge.title,
       status: i.status,
-      host: running ? host : null,
-      port: running ? i.hostPort : null,
-      connection: running
-        ? i.challenge.instanceType === 'TCP'
-          ? `nc ${host} ${i.hostPort}`
-          : `http://${host}:${i.hostPort}`
-        : null,
+      host: first ? host : null,
+      port: first?.port ?? null,
+      connection: first?.connection ?? null,
       expiresAt: i.expiresAt.toISOString(),
       createdAt: i.createdAt.toISOString(),
       error: i.status === 'FAILED' ? i.error : null,
+      kind: i.kind,
+      endpoints,
+      hosts: deploySummary(i.challenge).hosts,
     };
   }
 
   private readonly include = {
-    challenge: { select: { id: true, title: true, instanceType: true } },
+    challenge: { select: { id: true, title: true, deploySpec: true, attackboxEnabled: true } },
   } as const;
 
   private async teamOf(user: AuthUser): Promise<string> {
@@ -126,16 +136,20 @@ export class InstancesService {
     const teamId = await this.teamOf(user);
     const ch = await this.prisma.challenge.findFirst({
       where: { id: challengeId, state: 'PUBLISHED' },
+      include: { flags: true },
     });
     if (!ch) throw AppException.notFound('Challenge not found');
-    if (ch.instanceType === 'NONE' || !ch.imageName || !ch.internalPort) {
+    const deploy = deployOf(ch);
+    if (!hasDeployment(deploy)) {
       throw AppException.badRequest('This challenge has no instance');
     }
     if (user.role !== 'ADMIN') await this.ctf.assertRunning();
 
     let instance: WithChallenge;
     try {
-      instance = await withLock(this.redis, START_LOCK, () => this.createRow(ch, teamId, user));
+      instance = await withLock(this.redis, START_LOCK, () =>
+        this.createRow(ch, deploy.hosts.length, teamId, user),
+      );
     } catch (err) {
       if (err instanceof LockBusyError)
         throw AppException.conflict('Instance service is busy, retry shortly');
@@ -145,13 +159,13 @@ export class InstancesService {
     const job: StartJob = {
       kind: 'start',
       instanceId: instance.id,
-      image: ch.imageName,
-      internalPort: ch.internalPort,
-      protocol: ch.instanceType === 'TCP' ? 'TCP' : 'HTTP',
-      // Per-team flag (§12.2): only DYNAMIC challenges get one; the HMAC key never leaves the API.
-      env: ch.flagType === 'DYNAMIC' ? { FLAG: this.flags.dynamicFlag(ch, teamId) } : {},
+      teamId,
+      slug: ch.slug,
+      deploy,
+      // Per-team dynamic flags (§12.2), every one under its env var in every host; the HMAC key
+      // never leaves the API.
+      env: this.flags.flagEnv(ch, ch.flags, teamId),
       expiresAt: instance.expiresAt.toISOString(),
-      readonlyRootfs: ch.readonlyRootfs,
       limits: {
         memory: this.config.INSTANCE_MEMORY,
         cpus: this.config.INSTANCE_CPUS,
@@ -175,17 +189,30 @@ export class InstancesService {
   }
 
   /** Limits + row creation; runs under START_LOCK. */
-  private async createRow(ch: Challenge, teamId: string, user: AuthUser): Promise<WithChallenge> {
+  private async createRow(
+    ch: Challenge,
+    hosts: number,
+    teamId: string,
+    user: AuthUser,
+  ): Promise<WithChallenge> {
     const existing = await this.active(ch.id, teamId);
     if (existing) {
       throw AppException.conflict('An instance of this challenge is already active', {
         instance: this.view(existing),
       });
     }
-    const [teamActive, globalActive] = await Promise.all([
+    const [teamActive, globalActive, activeDeploys] = await Promise.all([
       this.prisma.instance.count({ where: { teamId, status: { in: ACTIVE } } }),
       this.prisma.instance.count({ where: { status: { in: ACTIVE } } }),
+      this.prisma.instance.findMany({
+        where: { status: { in: ACTIVE } },
+        select: { challenge: { select: { deploySpec: true } } },
+      }),
     ]);
+    const containers = activeDeploys.reduce(
+      (n, i) => n + Math.max(deployOf(i.challenge).hosts.length, 1),
+      0,
+    );
     if (teamActive >= this.config.INSTANCE_MAX_PER_TEAM) {
       throw new AppException(
         HttpStatus.TOO_MANY_REQUESTS,
@@ -208,14 +235,29 @@ export class InstancesService {
         },
       );
     }
+    if (containers + hosts > this.config.INSTANCE_MAX_CONTAINERS_GLOBAL) {
+      throw new AppException(
+        HttpStatus.TOO_MANY_REQUESTS,
+        'INSTANCE_LIMIT',
+        'The platform is at capacity, try again later',
+        { scope: 'containers', limit: this.config.INSTANCE_MAX_CONTAINERS_GLOBAL },
+      );
+    }
     const ttl = Math.min(
-      ch.instanceTtlSec ?? this.config.INSTANCE_DEFAULT_TTL,
+      ch.ttlSec ?? this.config.INSTANCE_DEFAULT_TTL,
       this.config.INSTANCE_MAX_TTL,
     );
     const expiresAt = new Date(Date.now() + ttl * 1000);
     try {
       const row = await this.prisma.instance.create({
-        data: { challengeId: ch.id, teamId, startedById: user.id, status: 'STARTING', expiresAt },
+        data: {
+          challengeId: ch.id,
+          teamId,
+          startedById: user.id,
+          status: 'STARTING',
+          kind: ch.deployKind === 'LAB' ? 'LAB' : 'SINGLE',
+          expiresAt,
+        },
         include: this.include,
       });
       // The orchestrator's view: anything not in this hash is an orphan to remove.
@@ -260,7 +302,7 @@ export class InstancesService {
     }
     const ch = await this.prisma.challenge.findUniqueOrThrow({ where: { id: challengeId } });
     const ttl = Math.min(
-      ch.instanceTtlSec ?? this.config.INSTANCE_DEFAULT_TTL,
+      ch.ttlSec ?? this.config.INSTANCE_DEFAULT_TTL,
       this.config.INSTANCE_MAX_TTL,
     );
     const hardLimit = i.createdAt.getTime() + this.config.INSTANCE_MAX_TTL * 1000;
@@ -325,6 +367,9 @@ export class InstancesService {
       ...(v.port ? { port: v.port } : {}),
       expiresAt: v.expiresAt,
       ...(v.error ? { error: v.error } : {}),
+      kind: v.kind,
+      endpoints: v.endpoints,
+      hosts: v.hosts,
     });
   }
 
@@ -343,6 +388,10 @@ export class InstancesService {
           ...this.include,
           team: { select: { id: true, name: true, slug: true } },
           startedBy: { select: { id: true, username: true } },
+          containers: {
+            select: { hostName: true, containerId: true },
+            orderBy: { hostName: 'asc' },
+          },
         },
         orderBy: { createdAt: 'desc' },
         ...pageArgs(q),
@@ -354,7 +403,8 @@ export class InstancesService {
         ...this.view(r),
         team: r.team,
         startedBy: r.startedBy,
-        containerId: r.containerId,
+        containerId: r.containers[0]?.containerId ?? null,
+        containers: r.containers,
         stoppedAt: r.stoppedAt?.toISOString() ?? null,
       })),
       total,

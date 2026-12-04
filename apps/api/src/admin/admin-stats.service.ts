@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { AdminStats } from '@flaghub/shared';
 import type { Redis } from 'ioredis';
+import { SandboxService } from '../meta/sandbox.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PRESENCE_ONLINE } from '../realtime/presence.service';
 import { REDIS } from '../redis/redis.module';
@@ -10,6 +11,7 @@ import { REDIS } from '../redis/redis.module';
 export class AdminStatsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly sandbox: SandboxService,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
@@ -27,6 +29,8 @@ export class AdminStatsService {
       correctLastHour,
       activeInstances,
       openFlagShareAlerts,
+      activeAttackboxes,
+      sandbox,
     ] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.user.count({ where: { bannedAt: { not: null } } }),
@@ -39,6 +43,8 @@ export class AdminStatsService {
       this.prisma.submission.count({ where: { createdAt: { gte: hourAgo }, correct: true } }),
       this.prisma.instance.count({ where: { status: { in: ['STARTING', 'RUNNING'] } } }),
       this.prisma.flagShareAlert.count({ where: { resolvedAt: null } }),
+      this.prisma.attackbox.count({ where: { status: { in: ['STARTING', 'RUNNING'] } } }),
+      this.sandbox.status(),
     ]);
     return {
       users: { total, banned, online },
@@ -48,6 +54,8 @@ export class AdminStatsService {
       submissions: { lastHour, correctLastHour },
       activeInstances,
       openFlagShareAlerts,
+      activeAttackboxes,
+      sandbox,
     };
   }
 }

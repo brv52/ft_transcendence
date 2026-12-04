@@ -65,10 +65,21 @@ export const ConfigSchema = z
     INSTANCE_CPUS: z.coerce.number().positive().max(64).default(0.5),
     INSTANCE_PIDS: int(16, 100_000).default(128),
     INSTANCE_BLOCK_EGRESS: bool.default(true),
-    /** STARTING longer than this without a worker result → FAILED (§13.1). */
-    INSTANCE_START_TIMEOUT_SEC: int(10, 600).default(60),
+    /** STARTING longer than this without a worker result → FAILED (§13.1; a lab probes 60 s). */
+    INSTANCE_START_TIMEOUT_SEC: int(10, 600).default(120),
     /** Extends are allowed only once this little time is left. */
     INSTANCE_EXTEND_WINDOW_SEC: int(60, 86_400).default(600),
+    /** Challenge containers across active instances (a lab counts each host). */
+    INSTANCE_MAX_CONTAINERS_GLOBAL: int(1, 10_000).default(60),
+
+    ATTACKBOX_ENABLED: bool.default(true),
+    ATTACKBOX_TTL: int(300, 86_400).default(3600),
+    ATTACKBOX_MAX_TTL: int(300, 86_400).default(14_400),
+    ATTACKBOX_IDLE_TIMEOUT: int(60, 86_400).default(1800),
+    ATTACKBOX_MAX_GLOBAL: int(1, 1000).default(20),
+    /** STARTING attackbox without a result after this → FAILED. */
+    ATTACKBOX_START_TIMEOUT_SEC: int(10, 600).default(90),
+    CHECKER_TIMEOUT: int(10, 3600).default(300),
   })
   .superRefine((c, ctx) => {
     if (c.INSTANCE_DEFAULT_TTL > c.INSTANCE_MAX_TTL) {
@@ -76,6 +87,13 @@ export const ConfigSchema = z
         code: 'custom',
         path: ['INSTANCE_DEFAULT_TTL'],
         message: 'Must be ≤ INSTANCE_MAX_TTL',
+      });
+    }
+    if (c.ATTACKBOX_TTL > c.ATTACKBOX_MAX_TTL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ATTACKBOX_TTL'],
+        message: 'Must be ≤ ATTACKBOX_MAX_TTL',
       });
     }
     if (c.NODE_ENV === 'production' && c.SECRETS_SOURCE !== 'vault') {
