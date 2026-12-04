@@ -1,0 +1,216 @@
+name: ${COMPOSE_PROJECT_NAME:-flaghub}
+
+x-svc: &svc
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: '10m', max-file: '3' } }
+  security_opt: ['no-new-privileges:true']
+
+x-vault-client: &vault-client
+  VAULT_ADDR: https://vault:8200
+  VAULT_CACERT: /certs/ca.crt
+
+services:
+  # ---- One-shot: local CA + server certificate --------------------------------------------
+  init:
+    build: ./infra/init
+    image: flaghub/init:local
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST_RESOLVED:-localhost}
+    volumes: [certs:/certs]
+    network_mode: none
+    restart: 'no'
+
+  # ---- Secrets -----------------------------------------------------------------------------
+  vault:
+    <<: *svc
+    image: hashicorp/vault:1.18
+    command: server
+    cap_add: [IPC_LOCK]
+    # vault drops to uid 100 and needs the file capability for mlock, which
+    # no-new-privileges would strip; the container is still unprivileged.
+    security_opt: []
+    environment:
+      VAULT_ADDR: https://127.0.0.1:8200
+      VAULT_CACERT: /certs/ca.crt
+    volumes:
+      - vault-data:/vault/file
+      - ./infra/vault/config:/vault/config:ro
+      - certs:/certs:ro
+    networks: [data]
+    depends_on: { init: { condition: service_completed_successfully } }
+    healthcheck:
+      # healthy once the TLS listener answers, even while sealed/uninitialized (vault-init fixes that)
+      test: ['CMD-SHELL', 'vault status >/dev/null 2>&1; [ $$? -ne 1 ]']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  vault-init:
+    build: ./infra/vault-init
+    image: flaghub/vault-init:local
+    environment:
+      <<: *vault-client
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    volumes:
+      - vault-keys:/vault-keys
+      - approle-api:/approle/api
+      - approle-orch:/approle/orchestrator
+      - bootstrap-secrets:/bootstrap
+      - ./infra/vault/policies:/policies:ro
+      - certs:/certs:ro
+    networks: [data]
+    depends_on: { vault: { condition: service_healthy } }
+    restart: 'no'
+
+  # ---- Data --------------------------------------------------------------------------------
+  postgres:
+    <<: *svc
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: flaghub
+      POSTGRES_DB: flaghub
+      POSTGRES_PASSWORD_FILE: /bootstrap/db_password
+    volumes: [pg-data:/var/lib/postgresql/data, bootstrap-secrets:/bootstrap:ro]
+    networks: [data]
+    depends_on: { vault-init: { condition: service_completed_successfully } }
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U flaghub -d flaghub']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    <<: *svc
+    image: redis:7-alpine
+    command:
+      [
+        'sh',
+        '-c',
+        'exec redis-server --appendonly yes --requirepass "$$(cat /bootstrap/redis_password)"',
+      ]
+    volumes: [redis-data:/data, bootstrap-secrets:/bootstrap:ro]
+    networks: [data]
+    depends_on: { vault-init: { condition: service_completed_successfully } }
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$(cat /bootstrap/redis_password)" redis-cli ping | grep -q PONG',
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # ---- Application -------------------------------------------------------------------------
+  api:
+    <<: *svc
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: prod }
+    image: flaghub/api:local
+    env_file: [{ path: .env, required: false }]
+    environment:
+      <<: *vault-client
+      VAULT_ROLE_ID_FILE: /approle/role_id
+      VAULT_SECRET_ID_FILE: /approle/secret_id
+      DATABASE_HOST: postgres
+      REDIS_HOST: redis
+      CHALLENGES_DIR: /challenges
+      UPLOADS_DIR: /uploads
+      PUBLIC_HOST: ${PUBLIC_HOST_RESOLVED:-localhost}
+    volumes:
+      - approle-api:/approle:ro
+      - uploads:/uploads
+      - ./challenges:/challenges:ro
+      - certs:/certs:ro
+    networks: [app, data]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/v1/health/ready >/dev/null']
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 20s
+
+  orchestrator:
+    <<: *svc
+    build: { context: ., dockerfile: apps/orchestrator/Dockerfile, target: prod }
+    image: flaghub/orchestrator:local
+    env_file: [{ path: .env, required: false }]
+    environment:
+      <<: *vault-client
+      DOCKER_HOST: tcp://docker-proxy:2375
+      VAULT_ROLE_ID_FILE: /approle/role_id
+      VAULT_SECRET_ID_FILE: /approle/secret_id
+      REDIS_HOST: redis
+      PUBLIC_HOST: ${PUBLIC_HOST_RESOLVED:-localhost}
+    extra_hosts: ['host.docker.internal:host-gateway']
+    volumes: [approle-orch:/approle:ro, certs:/certs:ro]
+    networks: [data, docker, orch-probe]
+    depends_on:
+      redis: { condition: service_healthy }
+      docker-proxy: { condition: service_started }
+      api: { condition: service_healthy }
+
+  docker-proxy:
+    <<: *svc
+    image: tecnativa/docker-socket-proxy:3.4
+    environment:
+      {
+        CONTAINERS: 1,
+        NETWORKS: 1,
+        IMAGES: 1,
+        POST: 1,
+        INFO: 1,
+        EXEC: 0,
+        VOLUMES: 0,
+        BUILD: 0,
+        SECRETS: 0,
+        SWARM: 0,
+      }
+    volumes: ['${DOCKER_SOCK_RESOLVED:-/var/run/docker.sock}:/var/run/docker.sock:ro']
+    networks: [docker]
+
+  # ---- Edge --------------------------------------------------------------------------------
+  waf:
+    <<: *svc
+    build: { context: ., dockerfile: infra/waf/Dockerfile, target: prod }
+    image: flaghub/waf:local
+    environment:
+      SERVER_NAME: ${PUBLIC_HOST_RESOLVED:-localhost}
+      HTTPS_PORT: ${HTTPS_PORT:-8443}
+      BLOCKING_PARANOIA: ${WAF_PARANOIA:-2}
+      DETECTION_PARANOIA: ${WAF_PARANOIA:-2}
+      ANOMALY_INBOUND: ${WAF_ANOMALY_INBOUND:-5}
+      ANOMALY_OUTBOUND: ${WAF_ANOMALY_OUTBOUND:-4}
+    ports: ['${HTTPS_PORT:-8443}:8443', '${HTTP_PORT:-8080}:8080']
+    volumes: [certs:/certs:ro]
+    networks: [edge, app]
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'wget -qO- --no-check-certificate https://127.0.0.1:8443/healthz >/dev/null']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+networks:
+  edge: {}
+  app: { internal: true }
+  data: { internal: true }
+  docker: { internal: true }
+  # lets the orchestrator probe published instance ports through the host gateway
+  orch-probe: {}
+
+volumes:
+  certs: {}
+  vault-data: {}
+  vault-keys: {}
+  approle-api: {}
+  approle-orch: {}
+  bootstrap-secrets: {}
+  pg-data: {}
+  redis-data: {}
+  uploads: {}
