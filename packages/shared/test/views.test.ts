@@ -30,6 +30,10 @@ describe('views', () => {
       solvedByMyTeam: false,
       instanceType: 'NONE',
       hasFiles: false,
+      deployKind: 'NONE',
+      security: 'STRICT',
+      flags: [],
+      completedByMyTeam: false,
     };
     expect(isFullCard(guest)).toBe(false);
     // value 0 (fully decayed) is still a full card.

@@ -3,6 +3,8 @@ export * from './auth';
 export * from './users';
 export * from './teams';
 export * from './challenges';
+export * from './flags';
+export * from './deploy';
 export * from './admin';
 export * from './challenge-manifest';
 export * from './notifications';

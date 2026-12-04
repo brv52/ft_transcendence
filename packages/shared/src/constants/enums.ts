@@ -26,6 +26,23 @@ export type FlagType = (typeof FLAG_TYPES)[number];
 export const INSTANCE_TYPES = ['NONE', 'HTTP', 'TCP'] as const;
 export type InstanceType = (typeof INSTANCE_TYPES)[number];
 
+/** v2 deployments (§13.1): NONE = static challenge, SINGLE = one host, LAB = several hosts. */
+export const DEPLOY_KINDS = ['NONE', 'SINGLE', 'LAB'] as const;
+export type DeployKind = (typeof DEPLOY_KINDS)[number];
+
+export const SECURITY_PROFILES = ['STRICT', 'MACHINE'] as const;
+export type SecurityProfile = (typeof SECURITY_PROFILES)[number];
+
+/** How a published port is shown to players: a link, `nc …` or `ssh user@… -p …`. */
+export const EXPOSE_PROTOCOLS = ['http', 'tcp', 'ssh'] as const;
+export type ExposeProtocol = (typeof EXPOSE_PROTOCOLS)[number];
+
+export const ATTACKBOX_STATUSES = ['STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'FAILED'] as const;
+export type AttackboxStatus = (typeof ATTACKBOX_STATUSES)[number];
+
+export const CHECK_STATUSES = ['RUNNING', 'PASSED', 'FAILED', 'ERROR'] as const;
+export type CheckStatus = (typeof CHECK_STATUSES)[number];
+
 export const INSTANCE_STATUSES = ['STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'FAILED'] as const;
 export type InstanceStatus = (typeof INSTANCE_STATUSES)[number];
 export const ACTIVE_INSTANCE_STATUSES = [

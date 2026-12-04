@@ -83,6 +83,38 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     tier: 'silver',
     xpReward: 75,
   },
+  {
+    code: 'USER_OWN',
+    name: 'User Own',
+    description: 'Capture a user flag on a machine',
+    icon: 'terminal',
+    tier: 'bronze',
+    xpReward: 50,
+  },
+  {
+    code: 'ROOT_OWN',
+    name: 'Root Own',
+    description: 'Capture a root flag: privilege escalation complete',
+    icon: 'shield-alert',
+    tier: 'silver',
+    xpReward: 100,
+  },
+  {
+    code: 'FULL_PWN',
+    name: 'Full Pwn',
+    description: 'Capture the last flag of a multi-flag challenge',
+    icon: 'skull',
+    tier: 'gold',
+    xpReward: 150,
+  },
+  {
+    code: 'PIVOT',
+    name: 'Pivot Master',
+    description: 'Complete a multi-host lab',
+    icon: 'network',
+    tier: 'gold',
+    xpReward: 200,
+  },
 ];
 
 export const CATEGORY_MASTER_MIN_CHALLENGES = 3;

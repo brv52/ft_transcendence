@@ -49,6 +49,13 @@ export const AdminInstanceListQuery = PaginationQuery.extend({
 });
 export type AdminInstanceListQuery = z.infer<typeof AdminInstanceListQuery>;
 
+export const AdminAttackboxListQuery = PaginationQuery.extend({
+  status: z.enum(['STARTING', 'RUNNING', 'STOPPING', 'STOPPED', 'FAILED']).optional(),
+  active: QueryBool.optional(),
+  teamId: z.string().uuid().optional(),
+});
+export type AdminAttackboxListQuery = z.infer<typeof AdminAttackboxListQuery>;
+
 export const FlagShareAlertQuery = PaginationQuery.extend({
   resolved: QueryBool.optional(),
   challengeId: z.string().uuid().optional(),

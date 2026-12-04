@@ -1,4 +1,12 @@
-import type { AchievementTier, InstanceStatus, NotificationType } from '../constants/enums';
+import type {
+  AchievementTier,
+  AttackboxStatus,
+  CheckStatus,
+  DeployKind,
+  InstanceStatus,
+  NotificationType,
+} from '../constants/enums';
+import type { AttackboxIp, DeploySummary, InstanceEndpoint } from '../views/challenges';
 
 /** WebSocket contracts (§11). Namespace `/ws`, path `/socket.io`. */
 export const WS_NAMESPACE = '/ws';
@@ -44,10 +52,30 @@ export interface InstanceStatusPayload {
   challengeId: string;
   instanceId: string;
   status: InstanceStatus;
+  /** v1: first endpoint. */
   host?: string;
   port?: number;
   expiresAt?: string;
   error?: string;
+  kind?: DeployKind;
+  endpoints?: InstanceEndpoint[];
+  hosts?: DeploySummary['hosts'];
+}
+
+export interface AttackboxStatusPayload {
+  attackboxId: string;
+  status: AttackboxStatus;
+  ips: AttackboxIp[];
+  expiresAt: string;
+  sessions: number;
+  error?: string;
+}
+
+export interface CheckStatusPayload {
+  checkId: string;
+  challengeId: string;
+  status: CheckStatus;
+  durationMs?: number;
 }
 
 export interface FlagShareAlertPayload {
@@ -85,10 +113,20 @@ export interface ServerToClientEvents {
     username: string;
     firstBlood: boolean;
     at: string;
+    flagName?: string;
+    flagLabel?: string;
+    challengeCompleted?: boolean;
   }) => void;
   'instance:status': (p: InstanceStatusPayload) => void;
+  'attackbox:status': (p: AttackboxStatusPayload) => void;
+  'check:status': (p: CheckStatusPayload) => void;
   'team:member': (p: { event: 'joined' | 'left' | 'kicked' | 'captain'; user: WsUserRef }) => void;
-  'team:solve': (p: { challengeId: string; username: string; points: number }) => void;
+  'team:solve': (p: {
+    challengeId: string;
+    username: string;
+    points: number;
+    flagName?: string;
+  }) => void;
   'team:presence': (p: { userId: string; online: boolean }) => void;
   'notification:new': (p: NotificationPayload) => void;
   'xp:gained': (p: {
@@ -108,6 +146,7 @@ export interface ServerToClientEvents {
   'announcement:new': (p: AnnouncementPayload) => void;
   'admin:flag-share': (p: FlagShareAlertPayload) => void;
   'admin:instance': (p: InstanceStatusPayload & { teamId: string }) => void;
+  'admin:attackbox': (p: AttackboxStatusPayload & { teamId: string }) => void;
   'session:revoked': (p: { reason: SessionRevokedReason }) => void;
 }
 

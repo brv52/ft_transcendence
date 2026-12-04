@@ -12,6 +12,9 @@ export interface AdminStats {
   submissions: { lastHour: number; correctLastHour: number };
   activeInstances: number;
   openFlagShareAlerts: number;
+  activeAttackboxes: number;
+  /** Written by the orchestrator at boot; null until it has started once. */
+  sandbox: { runtime: 'runsc' | 'runc'; degraded: boolean } | null;
 }
 
 /** GET /admin/users rows: never hashes or secrets. */
@@ -48,7 +51,9 @@ export type FlagShareAlertView = FlagShareAlertPayload & { resolvedAt: string | 
 export interface AdminInstanceView extends InstanceView {
   team: { id: string; name: string; slug: string };
   startedBy: { id: string; username: string };
+  /** First container (v1 field). */
   containerId: string | null;
+  containers: { hostName: string; containerId: string }[];
   stoppedAt: string | null;
 }
 

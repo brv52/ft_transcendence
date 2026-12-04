@@ -26,7 +26,18 @@ export const CHALLENGE = {
   minInstanceTtlSec: 300,
   maxInstanceTtlSec: 7200,
   extendWindowSec: 10 * 60,
+  /** v2 (§16.1) */
+  maxFlags: 5,
+  maxHosts: 5,
+  minLabHosts: 2,
+  maxNetworks: 4,
+  maxExposedPorts: 3,
+  /** solve.py is sent to the checker as base64 in the job payload. */
+  maxSolverBytes: 64 * 1024,
 } as const;
+
+/** Checker output kept per run (stdout + stderr). */
+export const CHECK_OUTPUT_MAX = 64 * 1024;
 
 export const RATE_LIMITS = {
   globalPerMinPerIp: 300,

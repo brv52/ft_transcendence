@@ -80,11 +80,13 @@ describe('isApiError', () => {
 });
 
 describe('achievements', () => {
-  it('has unique codes and the 9 static entries from the spec', () => {
+  it('has unique codes and the 13 static entries from the spec', () => {
     const codes = ACHIEVEMENTS.map((a) => a.code);
     expect(new Set(codes).size).toBe(codes.length);
-    expect(codes).toHaveLength(9);
-    expect(codes).toContain('FIRST_BLOOD');
+    expect(codes).toHaveLength(13);
+    expect(codes).toEqual(
+      expect.arrayContaining(['FIRST_BLOOD', 'USER_OWN', 'ROOT_OWN', 'FULL_PWN', 'PIVOT']),
+    );
   });
   it('builds category master achievements with safe codes', () => {
     const a = categoryMasterAchievement({ slug: 'web-2', name: 'Web' });
