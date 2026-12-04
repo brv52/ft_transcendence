@@ -19,6 +19,7 @@ import type {
   TeamListItem,
   UserProfile,
   SessionView,
+  AuthorChallengeView,
 } from '@flaghub/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, ApiError } from './api';
@@ -49,6 +50,8 @@ export const qk = {
   unread: ['notifications', 'unread'] as const,
   announcements: ['announcements'] as const,
   sessions: ['me', 'sessions'] as const,
+  authorChallenges: ['author', 'challenges'] as const,
+  authorChallenge: (id: string) => ['author', 'challenges', id] as const,
 };
 
 export interface CategoryView {
@@ -234,5 +237,20 @@ export function useSessions() {
   return useQuery({
     queryKey: qk.sessions,
     queryFn: () => api.get<SessionView[]>('/auth/sessions'),
+  });
+}
+
+export function useAuthorChallenges() {
+  return useQuery({
+    queryKey: qk.authorChallenges,
+    queryFn: () => api.get<AuthorChallengeView[]>('/author/challenges'),
+  });
+}
+
+export function useAuthorChallenge(id: string | undefined) {
+  return useQuery({
+    queryKey: qk.authorChallenge(id ?? ''),
+    queryFn: () => api.get<AuthorChallengeView>(`/author/challenges/${id}`),
+    enabled: !!id,
   });
 }

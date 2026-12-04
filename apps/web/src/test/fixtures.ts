@@ -208,3 +208,51 @@ export function notification(
     ...over,
   };
 }
+
+export const CAT_WEB = '11111111-1111-4111-8111-111111111111';
+export const CAT_CRYPTO = '22222222-2222-4222-8222-222222222222';
+export const authorCategories = [
+  { id: CAT_WEB, slug: 'web', name: 'Web', color: '#0ea5e9', order: 1, challengeCount: 2 },
+  { id: CAT_CRYPTO, slug: 'crypto', name: 'Crypto', color: '#a855f7', order: 2, challengeCount: 1 },
+];
+
+export function authorChallenge(over: Record<string, unknown> = {}) {
+  return {
+    id: 'ac-1',
+    slug: 'sqli-101',
+    title: 'SQLi 101',
+    description: '# Intro\nFind the **flag**.',
+    category: { id: CAT_WEB, slug: 'web', name: 'Web' },
+    difficulty: 'EASY',
+    state: 'DRAFT',
+    author: { id: 'u-1', username: 'alice' },
+    scoringType: 'DYNAMIC',
+    initialValue: 500,
+    minimumValue: 100,
+    decay: 30,
+    flagType: 'STATIC',
+    flagSet: true,
+    flagRegex: null,
+    flagPrefix: 'FLAG',
+    instanceType: 'NONE',
+    imageName: null,
+    internalPort: null,
+    instanceTtlSec: null,
+    readonlyRootfs: false,
+    hints: [{ id: 'h1', content: 'Look at the login form', cost: 0, order: 0 }],
+    files: [
+      {
+        id: 'f1',
+        name: 'source.zip',
+        size: 2048,
+        mime: 'application/zip',
+        sha256: 'a'.repeat(64),
+        url: '/api/v1/files/f1',
+      },
+    ],
+    publishedAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-02T00:00:00.000Z',
+    ...over,
+  };
+}

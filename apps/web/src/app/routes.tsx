@@ -33,6 +33,9 @@ const AccountSettings = lazyNamed(
   () => import('@/pages/settings/AccountSettings'),
   'AccountSettings',
 );
+const AuthorPage = lazyNamed(() => import('@/pages/author/AuthorPage'), 'AuthorPage');
+const AuthorNewPage = lazyNamed(() => import('@/pages/author/AuthorNewPage'), 'AuthorNewPage');
+const AuthorEditPage = lazyNamed(() => import('@/pages/author/AuthorEditPage'), 'AuthorEditPage');
 const PrivacyPage = lazyNamed(() => import('@/pages/legal/PrivacyPage'), 'PrivacyPage');
 const TermsPage = lazyNamed(() => import('@/pages/legal/TermsPage'), 'TermsPage');
 
@@ -87,6 +90,30 @@ export const routes: RouteObject[] = [
         ),
       },
       { path: '/users/:username', element: <ProfilePage /> },
+      {
+        path: '/author',
+        element: (
+          <RequireAuth roles={['AUTHOR', 'ADMIN']}>
+            <AuthorPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/author/challenges/new',
+        element: (
+          <RequireAuth roles={['AUTHOR', 'ADMIN']}>
+            <AuthorNewPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/author/challenges/:id',
+        element: (
+          <RequireAuth roles={['AUTHOR', 'ADMIN']}>
+            <AuthorEditPage />
+          </RequireAuth>
+        ),
+      },
       {
         path: '/settings',
         element: (
