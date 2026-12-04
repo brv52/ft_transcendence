@@ -2,7 +2,7 @@
   "name": "flaghub",
   "version": "0.1.0",
   "private": true,
-  "description": "FlagHub — self-hosted Capture-The-Flag platform (42 ft_transcendence)",
+  "description": "FlagHub \u2014 self-hosted Capture-The-Flag platform (42 ft_transcendence)",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
   "engines": {
@@ -18,7 +18,8 @@
     "typecheck": "pnpm -r --filter \"./packages/**\" build && pnpm -r typecheck",
     "test": "pnpm -r --filter \"./packages/**\" build && pnpm -r test",
     "test:shell": "bash scripts/test-shell.sh",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:integration": "bats --print-output-on-failure tests/integration"
   },
   "devDependencies": {
     "@commitlint/cli": "19.8.1",
