@@ -20,6 +20,7 @@ const TeamPage = lazyNamed(() => import('@/pages/TeamPage'), 'TeamPage');
 const MyTeamPage = lazyNamed(() => import('@/pages/MyTeamPage'), 'MyTeamPage');
 const ProfilePage = lazyNamed(() => import('@/pages/ProfilePage'), 'ProfilePage');
 const NotificationsPage = lazyNamed(() => import('@/pages/NotificationsPage'), 'NotificationsPage');
+const TerminalPage = lazyNamed(() => import('@/pages/TerminalPage'), 'TerminalPage');
 const SettingsLayout = lazyNamed(() => import('@/pages/settings/SettingsLayout'), 'SettingsLayout');
 const ProfileSettings = lazyNamed(
   () => import('@/pages/settings/ProfileSettings'),
@@ -179,6 +180,14 @@ export const routes: RouteObject[] = [
         element: (
           <RequireAuth>
             <NotificationsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/terminal',
+        element: (
+          <RequireAuth>
+            <TerminalPage />
           </RequireAuth>
         ),
       },

@@ -15,6 +15,7 @@ import { FlagForm } from './FlagForm';
 import { FlagProgress } from './FlagProgress';
 import { HintList } from './HintList';
 import { InstancePanel } from './InstancePanel';
+import { LabTopology } from './LabTopology';
 import { DIFFICULTY_CLASS, DIFFICULTY_LABEL, pts } from './meta';
 import { SolvesList } from './SolvesList';
 
@@ -90,6 +91,7 @@ export function ChallengeDialog() {
             <Markdown>{c.description}</Markdown>
             <FileList files={c.files} />
             <FlagProgress flags={c.flags} />
+            <LabTopology deploy={c.deploy} />
             {c.deploy.kind !== 'NONE' && <InstancePanel challengeId={c.id} inTeam={inTeam} />}
             {c.deploy.attackbox && <AttackboxPanel inTeam={inTeam} />}
             <HintList challengeId={c.id} hints={c.hints} canUnlock={inTeam} />

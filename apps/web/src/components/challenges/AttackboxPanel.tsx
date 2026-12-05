@@ -1,7 +1,8 @@
-import type { AttackboxView, TerminalTicketView } from '@flaghub/shared';
+import type { AttackboxView } from '@flaghub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Play, Square, TerminalSquare, TimerReset } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -21,11 +22,12 @@ type Live = AttackboxView & { status: keyof typeof STATUS_BADGE };
 
 /**
  * The team's attackbox (§B5): one browser-based Linux box per team, shared across challenges. Start,
- * extend, stop; shows its address on each network it has joined; "Open terminal" exchanges a
- * single-use ticket for the gateway URL and opens the web terminal in a new tab.
+ * extend, stop; shows its address on each network it has joined; "Open terminal" goes to the
+ * full-page `/terminal`, which exchanges a single-use ticket for the gateway URL.
  */
 export function AttackboxPanel({ inTeam }: { inTeam: boolean }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const q = useAttackbox(inTeam);
   const now = useNow();
   const [confirmStop, setConfirmStop] = useState(false);
@@ -39,15 +41,6 @@ export function AttackboxPanel({ inTeam }: { inTeam: boolean }) {
       qc.setQueryData(qk.attackbox, view);
       if (a === 'extend')
         toast.success(`Extended until ${new Date(view.expiresAt).toLocaleTimeString()}`);
-    },
-    onError: (err) => toast.error(errorMessage(err)),
-  });
-
-  const openTerminal = useMutation({
-    mutationFn: () => api.post<TerminalTicketView>('/attackbox/ticket'),
-    onSuccess: ({ url }) => {
-      // The ticket is single-use and short-lived; open it immediately in a new tab.
-      window.open(url, '_blank', 'noopener,noreferrer');
     },
     onError: (err) => toast.error(errorMessage(err)),
   });
@@ -110,7 +103,7 @@ export function AttackboxPanel({ inTeam }: { inTeam: boolean }) {
                 </span>
               )}
             </p>
-            <Button onClick={() => openTerminal.mutate()} disabled={openTerminal.isPending}>
+            <Button onClick={() => navigate('/terminal')}>
               <TerminalSquare className="h-4 w-4" aria-hidden /> Open terminal
             </Button>
           </>

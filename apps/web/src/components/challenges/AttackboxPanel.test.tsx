@@ -27,19 +27,17 @@ const routes = (extra: MockRoute[], team: unknown = TEAM): MockRoute[] => [
 async function open(extra: MockRoute[], team?: unknown) {
   const m = mockApi(routes(extra, team));
   const socket = new FakeSocket();
-  renderApp('/challenges/sqli-101', { socket });
+  const { router } = renderApp('/challenges/sqli-101', { socket });
   const panel = await screen.findByRole('region', { name: 'Attackbox' });
-  return { m, socket, panel, user: userEvent.setup() };
+  return { m, socket, panel, router, user: userEvent.setup() };
 }
 
 describe('Attackbox panel', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('launch → RUNNING shows addresses and expiry; opening a terminal spends a ticket', async () => {
+  it('launch → RUNNING shows addresses and expiry; opening a terminal goes to /terminal', async () => {
     let started = false;
-    const openSpy = vi.fn();
-    vi.stubGlobal('open', openSpy);
-    const { panel, socket, user, m } = await open([
+    const { panel, socket, user, router } = await open([
       {
         path: '/attackbox',
         method: 'GET',
@@ -73,12 +71,7 @@ describe('Attackbox panel', () => {
     expect(within(panel).getByText(/Corp Breach · dmz/)).toBeInTheDocument();
 
     await user.click(within(panel).getByRole('button', { name: /open terminal/i }));
-    await waitFor(() => expect(m.callsTo('POST', '/attackbox/ticket')).toHaveLength(1));
-    expect(openSpy).toHaveBeenCalledWith(
-      'https://ctf.local:8443/terminal/abx-1/?t=jwt',
-      '_blank',
-      'noopener,noreferrer',
-    );
+    await waitFor(() => expect(router.location.pathname).toBe('/terminal'));
   });
 
   it('extend and stop act on the running box; stop asks for confirmation', async () => {
