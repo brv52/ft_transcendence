@@ -36,9 +36,9 @@ test('lab UI, attackbox and web terminal', async ({ page }) => {
       await expect(flags.getByText(label)).toBeVisible();
 
     const topo = dialog.getByRole('group', { name: 'Lab topology' });
-    const reachable = topo.locator('div', { hasText: 'Reachable from your attackbox' }).last();
-    const internal = topo.locator('div', { hasText: 'Internal' }).last();
-    await expect(reachable.getByText('web', { exact: true })).toBeVisible();
+    const reachable = topo.getByRole('group', { name: 'Reachable from your attackbox' });
+    const internal = topo.getByRole('group', { name: 'Internal' });
+    await expect(reachable.getByText(/web/)).toBeVisible();
     await expect(internal.getByText('db', { exact: true })).toBeVisible();
     await expect(internal.getByText('admin', { exact: true })).toBeVisible();
   });

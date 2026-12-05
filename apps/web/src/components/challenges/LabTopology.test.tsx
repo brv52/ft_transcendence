@@ -18,8 +18,8 @@ describe('LabTopology', () => {
   it('splits hosts into reachable and internal', () => {
     render(<LabTopology deploy={lab} />);
     const fig = screen.getByRole('group', { name: 'Lab topology' });
-    const reachable = within(fig).getByText('Reachable from your attackbox').closest('div')!;
-    const internal = within(fig).getByText('Internal').closest('div')!;
+    const reachable = within(fig).getByRole('group', { name: 'Reachable from your attackbox' });
+    const internal = within(fig).getByRole('group', { name: 'Internal' });
     expect(within(reachable).getByText('web')).toBeInTheDocument();
     expect(within(reachable).getByText('(entry)')).toBeInTheDocument();
     expect(within(internal).getByText('db')).toBeInTheDocument();

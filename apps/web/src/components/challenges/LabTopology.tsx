@@ -54,7 +54,7 @@ function Tier({
   tone: 'primary' | 'muted';
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" role="group" aria-label={title}>
       <p
         className={`flex items-center gap-1.5 text-xs font-medium ${
           tone === 'primary' ? 'text-primary' : 'text-muted-fg'
