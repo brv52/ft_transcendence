@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # FlagHub API. Targets: prod (default in compose), dev (watch mode, docker-compose.dev.yml).
-ARG NODE_IMAGE=node:20-alpine
+ARG NODE_IMAGE=node:22-alpine
 
 FROM ${NODE_IMAGE} AS base
 RUN apk add --no-cache openssl && corepack enable

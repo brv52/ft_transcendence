@@ -6,7 +6,7 @@
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
   "engines": {
-    "node": ">=20.11",
+    "node": ">=22.11",
     "pnpm": ">=9"
   },
   "scripts": {
@@ -28,7 +28,7 @@
     "@commitlint/cli": "19.8.1",
     "@commitlint/config-conventional": "19.8.1",
     "@eslint/js": "9.39.5",
-    "@types/node": "20.19.43",
+    "@types/node": "22.20.7",
     "bats": "1.13.0",
     "eslint": "9.39.5",
     "eslint-config-prettier": "9.1.2",
@@ -49,10 +49,5 @@
     "*.{json,md,yml,yaml,css,html}": [
       "prettier --write"
     ]
-  },
-  "pnpm": {
-    "overrides": {
-      "light-my-request": "6.6.0"
-    }
   }
 }

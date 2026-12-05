@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # FlagHub orchestrator: talks to Docker only through the socket proxy (DOCKER_HOST=tcp://docker-proxy:2375).
-ARG NODE_IMAGE=node:20-alpine
+ARG NODE_IMAGE=node:22-alpine
 
 FROM ${NODE_IMAGE} AS base
 RUN corepack enable

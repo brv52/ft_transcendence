@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # FlagHub web dev server (./flaghub dev only). Production serves the build from the WAF image
 # (infra/waf/Dockerfile), so this image is never deployed.
-ARG NODE_IMAGE=node:20-alpine
+ARG NODE_IMAGE=node:22-alpine
 
 FROM ${NODE_IMAGE} AS dev
 RUN corepack enable

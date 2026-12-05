@@ -2,7 +2,7 @@
 # Edge image: OWASP CRS v4 (LTS) on nginx + FlagHub config + the built SPA.
 
 # ---- SPA build -----------------------------------------------------------------------------
-FROM node:20-alpine AS web
+FROM node:22-alpine AS web
 RUN corepack enable
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./

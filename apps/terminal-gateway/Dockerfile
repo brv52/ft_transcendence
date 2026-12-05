@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # FlagHub terminal gateway: tickets → scoped cookie → proxy to the team attackbox (ttyd).
 # It joins the app network (WAF) and, through the orchestrator, every fh-term-<team> network.
-ARG NODE_IMAGE=node:20-alpine
+ARG NODE_IMAGE=node:22-alpine
 
 FROM ${NODE_IMAGE} AS base
 RUN corepack enable

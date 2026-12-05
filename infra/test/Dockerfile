@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Runs the full static + unit test suite in a clean container: ./flaghub test
-FROM node:20-bookworm-slim AS test
+FROM node:22-bookworm-slim AS test
 RUN corepack enable && apt-get update -qq && apt-get install -y -qq --no-install-recommends git shellcheck openssl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /repo
