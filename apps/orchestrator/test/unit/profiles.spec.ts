@@ -48,12 +48,15 @@ describe('profileFor', () => {
       allowReadonlyRootfs: false,
     });
     expect(profileFor('machine', profiles, strictLimits).runtime).toBeUndefined();
+    // sshd's privilege separation needs chroot(2); machine boxes expose SSH.
+    expect(MACHINE_CAPS).toContain('SYS_CHROOT');
   });
 
   it('attackbox: NET_RAW but never NET_ADMIN or SYS_ADMIN', () => {
     const p = profileFor('attackbox', sandboxed, strictLimits);
     expect(p.capAdd).toEqual(ATTACKBOX_CAPS);
     expect(p.capAdd).toContain('NET_RAW');
+    expect(p.capAdd).not.toContain('SYS_CHROOT');
     for (const cap of ['NET_ADMIN', 'SYS_ADMIN', 'SYS_PTRACE']) {
       expect(p.capAdd).not.toContain(cap);
       expect(MACHINE_CAPS).not.toContain(cap);

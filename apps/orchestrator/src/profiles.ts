@@ -17,7 +17,16 @@ export interface Profile {
 }
 
 export const STRICT_CAPS = ['CHOWN', 'SETUID', 'SETGID', 'NET_BIND_SERVICE'];
-export const MACHINE_CAPS = [...STRICT_CAPS, 'DAC_OVERRIDE', 'FOWNER', 'KILL', 'AUDIT_WRITE'];
+// SYS_CHROOT lets sshd run its privilege-separation sandbox (machine boxes expose SSH); it only
+// permits chroot(2), never host/namespace escape. NET_ADMIN, SYS_ADMIN and SYS_PTRACE stay out.
+export const MACHINE_CAPS = [
+  ...STRICT_CAPS,
+  'DAC_OVERRIDE',
+  'FOWNER',
+  'KILL',
+  'AUDIT_WRITE',
+  'SYS_CHROOT',
+];
 /** NET_RAW for nmap SYN scans and ping; never NET_ADMIN (no route or firewall changes). */
 export const ATTACKBOX_CAPS = [...STRICT_CAPS, 'NET_RAW'];
 
