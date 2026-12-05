@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@flaghub/shared": "workspace:*",
-    "@hookform/resolvers": "3.10.0",
+    "@hookform/resolvers": "7.0.10",
     "@radix-ui/react-alert-dialog": "1.1.14",
     "@radix-ui/react-checkbox": "1.3.2",
     "@radix-ui/react-dialog": "1.1.14",
