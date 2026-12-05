@@ -224,41 +224,42 @@ erDiagram
 
 ## Features List
 
-| Feature                              | Owner    | Description                                                                                        |
-| ------------------------------------ | -------- | -------------------------------------------------------------------------------------------------- |
-| `flaghub` launcher and compose stack | ROLE_TL  | One-command start, doctor, generated `.env`, isolated networks, health checks, dev mode with HMR   |
-| WAF edge                             | ROLE_TL  | TLS 1.2+, HTTP → HTTPS, CRS v4 PL2 blocking, scoped exclusions, security headers, JSON audit log   |
-| Instance orchestrator                | ROLE_TL  | Per-team containers, limits, no egress, port pool, TTL reaper, reconciliation                      |
-| Auth and sessions                    | ROLE_PM  | Register/login, JWT + rotating refresh cookie, lockout, bans, sessions list                        |
-| Teams                                | ROLE_PM  | Create/edit/delete, invites and codes, captain transfer, kicks                                     |
-| Real time                            | ROLE_PM  | Socket.IO gateway, rooms, presence, scoreboard broadcasts                                          |
-| Admin backend                        | ROLE_PM  | User management, audit log, announcements, dashboard stats                                         |
-| Challenges and scoring               | ROLE_PO  | Authoring workflow, flag types (static/regex/dynamic), dynamic scoring, first blood, hints, freeze |
-| Challenge importer and content       | ROLE_PO  | `challenge.yml` as code; six seed challenges with write-ups                                        |
-| Gamification                         | ROLE_PO  | XP, levels, 15 achievements, leaderboard                                                           |
-| SPA                                  | ROLE_FE  | All pages, design system, dark/light theme, responsive layout, live UI, author and admin areas     |
-| Vault                                | ROLE_SEC | Server mode with TLS, AppRole per service, KV v2, Transit                                          |
-| 2FA                                  | ROLE_SEC | TOTP with QR code, recovery codes, MFA login step                                                  |
-| Files                                | ROLE_SEC | Avatars (re-encoded WebP) and attachments, magic-byte validation, access control                   |
-| Quality and security                 | ROLE_SEC | Test strategy, IDOR suite, security review, WAF check, browser and load tests                      |
+| Feature                              | Owner    | Description                                                                                                                                   |
+| ------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flaghub` launcher and compose stack | ROLE_TL  | One-command start, doctor, generated `.env`, isolated networks, health checks, dev mode with HMR                                              |
+| WAF edge                             | ROLE_TL  | TLS 1.2+, HTTP → HTTPS, CRS v4 PL2 blocking, scoped exclusions, security headers, JSON audit log                                              |
+| Instance orchestrator                | ROLE_TL  | Per-team containers, limits, no egress, port pool, TTL reaper, reconciliation                                                                 |
+| Machines, labs & attackbox           | ROLE_TL  | Multi-host labs, `machine` profile (SUID/SSH, optional gVisor), per-team browser attackbox + terminal, multi-flag scoring, solvability checks |
+| Auth and sessions                    | ROLE_PM  | Register/login, JWT + rotating refresh cookie, lockout, bans, sessions list                                                                   |
+| Teams                                | ROLE_PM  | Create/edit/delete, invites and codes, captain transfer, kicks                                                                                |
+| Real time                            | ROLE_PM  | Socket.IO gateway, rooms, presence, scoreboard broadcasts                                                                                     |
+| Admin backend                        | ROLE_PM  | User management, audit log, announcements, dashboard stats                                                                                    |
+| Challenges and scoring               | ROLE_PO  | Authoring workflow, flag types (static/regex/dynamic), dynamic scoring, first blood, hints, freeze                                            |
+| Challenge importer and content       | ROLE_PO  | `challenge.yml` as code; six seed challenges with write-ups                                                                                   |
+| Gamification                         | ROLE_PO  | XP, levels, 15 achievements, leaderboard                                                                                                      |
+| SPA                                  | ROLE_FE  | All pages, design system, dark/light theme, responsive layout, live UI, author and admin areas                                                |
+| Vault                                | ROLE_SEC | Server mode with TLS, AppRole per service, KV v2, Transit                                                                                     |
+| 2FA                                  | ROLE_SEC | TOTP with QR code, recovery codes, MFA login step                                                                                             |
+| Files                                | ROLE_SEC | Avatars (re-encoded WebP) and attachments, magic-byte validation, access control                                                              |
+| Quality and security                 | ROLE_SEC | Test strategy, IDOR suite, security review, WAF check, browser and load tests                                                                 |
 
 ---
 
 ## Modules
 
-| #   | Module                                                 | Type  | Pts                    | How it is implemented                                                                                    | Who               |
-| --- | ------------------------------------------------------ | ----- | ---------------------- | -------------------------------------------------------------------------------------------------------- | ----------------- |
-| M1  | Web: frontend and backend framework                    | Major | 2                      | React 18 (Vite) SPA and NestJS 10 API in a pnpm monorepo with shared zod contracts                       | All               |
-| M2  | Cybersecurity: WAF/ModSecurity (hardened) and Vault    | Major | 2                      | CRS v4, paranoia 2, blocking, minimal scoped exclusions; Vault with TLS, AppRole, KV v2 and Transit      | ROLE_TL, ROLE_SEC |
-| M3  | User Management: organisation system                   | Major | 2                      | Teams: create, edit, delete, invite, add, remove; instances, hints and submissions are team-scoped       | ROLE_PM           |
-| M4  | User Management: advanced permissions                  | Major | 2                      | Guest, player, author, admin; route guards and server-side ownership checks; admin user CRUD             | ROLE_PM, ROLE_FE  |
-| M5  | Web: real-time features                                | Major | 2                      | Socket.IO + Redis adapter: scoreboard, first blood, instance status, notifications, presence             | ROLE_PM, ROLE_FE  |
-| M6  | Module of choice: Dynamic Isolated Challenge Instances | Major | 2                      | Orchestrator service, per-team containers, limits, egress blocking, TTL, HMAC flags, flag-sharing alerts | ROLE_TL           |
-| M7  | User Management: 2FA                                   | Minor | 1                      | TOTP, QR code, 10 recovery codes, secrets encrypted with Transit                                         | ROLE_SEC          |
-| M8  | Gaming/UX: gamification                                | Minor | 1                      | XP and levels, achievements as badges, leaderboard, toasts and progress bars                             | ROLE_PO, ROLE_FE  |
-| M9  | Web: file upload and management                        | Minor | 1                      | Avatars and attachments; client and server validation (magic bytes); access control; progress; delete    | ROLE_SEC, ROLE_FE |
-| M10 | Web: ORM                                               | Minor | 1                      | Prisma with migrations applied at start-up                                                               | ROLE_PM           |
-|     | **Total**                                              |       | **6 × 2 + 4 × 1 = 16** |                                                                                                          |                   |
+| #   | Module                                                 | Type  | Pts                    | How it is implemented                                                                                                                                                                                           | Who               |
+| --- | ------------------------------------------------------ | ----- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| M1  | Web: frontend and backend framework                    | Major | 2                      | React 18 (Vite) SPA and NestJS 10 API in a pnpm monorepo with shared zod contracts                                                                                                                              | All               |
+| M2  | Cybersecurity: WAF/ModSecurity (hardened) and Vault    | Major | 2                      | CRS v4, paranoia 2, blocking, minimal scoped exclusions; Vault with TLS, AppRole, KV v2 and Transit                                                                                                             | ROLE_TL, ROLE_SEC |
+| M3  | User Management: organisation system                   | Major | 2                      | Teams: create, edit, delete, invite, add, remove; instances, hints and submissions are team-scoped                                                                                                              | ROLE_PM           |
+| M4  | User Management: advanced permissions                  | Major | 2                      | Guest, player, author, admin; route guards and server-side ownership checks; admin user CRUD                                                                                                                    | ROLE_PM, ROLE_FE  |
+| M5  | Web: real-time features                                | Major | 2                      | Socket.IO + Redis adapter: scoreboard, first blood, instance status, notifications, presence                                                                                                                    | ROLE_PM, ROLE_FE  |
+| M6  | Module of choice: Dynamic Isolated Challenge Instances | Major | 2                      | Orchestrator service, per-team containers, limits, egress blocking, TTL, HMAC flags, flag-sharing alerts; extended with multi-host labs, a `machine` profile (optional gVisor) and a per-team browser attackbox | ROLE_TL           |
+| M7  | User Management: 2FA                                   | Minor | 1                      | TOTP, QR code, 10 recovery codes, secrets encrypted with Transit                                                                                                                                                | ROLE_SEC          |
+| M8  | Gaming/UX: gamification                                | Minor | 1                      | XP and levels, achievements as badges, leaderboard, toasts and progress bars                                                                                                                                    | ROLE_PO, ROLE_FE  |
+| M9  | Web: file upload and management                        | Minor | 1                      | Avatars and attachments; client and server validation (magic bytes); access control; progress; delete                                                                                                           | ROLE_SEC, ROLE_FE |
+| M10 | Web: ORM                                               | Minor | 1                      | Prisma with migrations applied at start-up                                                                                                                                                                      | ROLE_PM           |
+|     | **Total**                                              |       | **6 × 2 + 4 × 1 = 16** |                                                                                                                                                                                                                 |                   |
 
 How to demo each module: [`docs/modules.md`](docs/modules.md).
 
@@ -288,6 +289,16 @@ How to demo each module: [`docs/modules.md`](docs/modules.md).
   - a separate microservice with a job queue;
   - work against an OS-level API, with a security-sensitive design;
   - an asynchronous state machine reflected live in the UI.
+- **Extended for machines & labs (§B):** besides single HTTP/TCP instances the orchestrator now runs
+  multi-host **labs** (named per-instance networks, one entry host, hosts resolve each other by name)
+  and `machine`-profile boxes that keep just enough capability to be rooted (SUID, SSH), optionally
+  under **gVisor** (`runsc`, auto-detected, with a documented runc fallback). Each team gets a browser
+  **attackbox** with recon tools, reachable from its running targets but never the internet or the
+  platform, driven through a web terminal gateway behind a single-use ticket. Challenges can carry
+  **several flags** with independent scoring, and authors verify solvability with a `solve.py` checker
+  run against a throwaway deployment. The threat model is in
+  [docs/security-review.md §9](docs/security-review.md); isolation is probed by
+  `infra/scripts/isolation-check.sh`.
 
 ---
 
@@ -364,6 +375,9 @@ How to demo each module: [`docs/modules.md`](docs/modules.md).
   directly, outside the WAF. Ports are random, per team, and capped in number and lifetime.
 - **The local Vault unseal key is stored in a Docker volume** so `./flaghub` can restart unattended.
   In production, use auto-unseal (cloud KMS or HSM) or manual unsealing.
+- **Machine challenges and attackboxes use gVisor (`runsc`) when the host has it, else `runc`**
+  (shown as "sandbox degraded" in the admin dashboard). `./flaghub doctor` reports which, with an
+  install hint; `userns-remap` is the recommended extra hardening for the runc fallback.
 - **Self-signed certificates** from the stack's own CA (generated by `infra/init` into the `certs`
   volume): import `ca.crt` once, or put a real certificate in that volume for production.
 - Rate limits are per IP. Behind one NAT, all players share the same budget; tune

@@ -121,7 +121,7 @@ In `./flaghub dev` the SPA is proxied to Vite without inspection (Vite's module 
 - Challenge instances: `CapDrop: ALL`, `no-new-privileges`, memory, CPU and PID limits, an optional
   read-only rootfs, a `noexec` tmpfs, never privileged, one isolated network per instance (egress
   optionally blocked), host ports drawn at random (`SPOP`), and a TTL reaper (instances.e2e,
-  orchestrator tests).
+  orchestrator tests). The looser `machine` profile and the attackbox/terminal are reviewed in §9.
 
 ## 8. Front end
 
@@ -130,6 +130,48 @@ In `./flaghub dev` the SPA is proxied to Vite without inspection (Vite's module 
   CSP is a third layer.
 - The access token is kept in memory; `localStorage` holds only the theme preference.
 - Every server error is mapped to text; stack traces are never rendered.
+
+## 9. Machines, labs, attackbox and the web terminal
+
+The machines/labs module (§B) runs richer targets — multi-host labs, `machine`-profile boxes that
+need SUID/SSH, and a per-team **attackbox** with a browser terminal. Its threat model:
+
+- **Two sandbox profiles.** `strict` (v1 default) drops all capabilities, forbids privilege
+  escalation and mounts a `noexec` /tmp. `machine` is deliberately looser (a real box the player
+  roots): it keeps `DAC_OVERRIDE`, `FOWNER`, `KILL`, `AUDIT_WRITE` and `SYS_CHROOT` (so `sshd`'s
+  privilege-separation sandbox runs) and allows SUID. It still never grants `NET_ADMIN`,
+  `SYS_ADMIN` or `SYS_PTRACE`, stays non-privileged, and is memory/CPU/PID-capped
+  (`apps/orchestrator/src/profiles.ts`, `profiles.spec.ts`).
+- **gVisor (optional, auto-detected).** When the host has the `runsc` runtime, `machine` containers
+  and the attackbox run under it for a second kernel boundary; otherwise they fall back to `runc`
+  and the platform reports **sandbox degraded** (admin dashboard, `GET /meta`). The fallback is a
+  documented, accepted risk, not a silent one.
+- **No egress, no platform, no cross-team.** Every instance/lab network is an internal bridge with
+  IP masquerade off; the attackbox joins only its own team's networks. A container therefore cannot
+  reach the internet, the platform (API/DB/Vault), or another team's instances. `infra/scripts/isolation-check.sh`
+  probes all of this live (8 checks).
+- **Flags never sit in a process environment.** Dynamic flags are injected as build/run env only
+  long enough for each image's entrypoint to write them to files with correct owners/modes, then the
+  services start under `env -i` (see both seed challenges' entrypoints). `/proc/<pid>/environ`
+  carries no flag.
+- **The API still never talks to Docker**, and `EXEC` stays `0` on the proxy — labs, checks and
+  attackboxes are all driven by the orchestrator, not the API.
+- **Web terminal.** The attackbox's `ttyd` is reachable only from the team terminal network via the
+  terminal gateway. A terminal session needs a single-use, 60 s, team-scoped JWT ticket (issued by
+  the API, rate-limited and audited), exchanged for an HttpOnly/Secure/SameSite=Strict cookie scoped
+  to `/terminal/<box>/`. The gateway injects the box's Basic-auth credential and strips the client's
+  cookies; WebSocket upgrades require the exact public `Origin` and are session-capped. The WAF
+  proxies `/terminal/` with its own headers (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`,
+  `no-store`) and still inspects requests (`tests/integration/waf.bats`).
+- **Checks.** Solvability checks run the author's `solve.py` inside the attackbox image against a
+  throwaway deployment on the checker team; the solver gets only `TARGET_*`/`EXPECTED_FLAGS`, never a
+  path back to the platform.
+
+**Recommended hardening (not enabled by default):** run the Docker daemon with a **user namespace
+remap** (`userns-remap`) so a container `root` maps to an unprivileged host UID. This is the main
+residual risk for `machine` boxes on the `runc` fallback; it is left to the operator because it
+changes volume ownership for the whole host daemon. With gVisor present, the `runsc` boundary covers
+the same risk.
 
 ## Findings
 
@@ -146,3 +188,8 @@ In `./flaghub dev` the SPA is proxied to Vite without inspection (Vite's module 
   dynamic flags make a leaked flag attributable to its team.
 - **Rate limits fail open** if Redis is unreachable. This is logged; availability is preferred over
   locking every player out.
+- **Machine sandbox runs on `runc` when gVisor is absent** (degraded mode, surfaced in the admin
+  dashboard and `GET /meta`). A kernel-level escape from a `machine` box would then reach the host;
+  `userns-remap` (§9) is the recommended mitigation. `strict` challenges are unaffected.
+- **The attackbox's `ttyd` credential is visible to the box's own team.** The box is unreachable
+  from outside the team's networks and from the internet, so this only lets teammates share one box.
