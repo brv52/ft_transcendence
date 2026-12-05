@@ -52,10 +52,11 @@ describe('Attackbox (e2e)', () => {
       sessions: 0,
       startedBy: { username: 'alice' },
     });
-    expect(orch.jobs.find((j) => j.id === `abx-start-${res.body.id}`)?.data).toMatchObject({
-      kind: 'attackbox:start',
-      teamId: alice.teamId,
-    });
+    // The job is enqueued and picked up asynchronously; wait for the fake orchestrator to record it.
+    const startJob = await eventually(() =>
+      Promise.resolve(orch.jobs.find((j) => j.id === `abx-start-${res.body.id}`)),
+    );
+    expect(startJob.data).toMatchObject({ kind: 'attackbox:start', teamId: alice.teamId });
     const r = await running(res.body.id);
     expect(r.containerId).toMatch(/^abx-/);
     expect(decodeAttackboxState(await t.redis.hget(ATTACKBOX_KEYS.state, r.id))).toEqual({
