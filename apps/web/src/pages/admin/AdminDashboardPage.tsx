@@ -1,4 +1,14 @@
-import { AlertTriangle, Boxes, ClipboardCheck, Flag, Send, Users, UsersRound } from 'lucide-react';
+import {
+  AlertTriangle,
+  Boxes,
+  ClipboardCheck,
+  Flag,
+  Send,
+  ShieldAlert,
+  TerminalSquare,
+  Users,
+  UsersRound,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
@@ -60,6 +70,19 @@ export function AdminDashboardPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Dashboard</h1>
+      {s.sandbox?.degraded && (
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-warning/50 bg-warning/10 p-3 text-sm text-warning"
+        >
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            <strong>Machine sandbox degraded:</strong> gVisor (runsc) is not available, so machine
+            challenges and attackboxes run on runc. Install gVisor on the Docker host for stronger
+            isolation.
+          </span>
+        </p>
+      )}
       <section aria-label="Statistics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Tile
           icon={<Users className={icon} aria-hidden />}
@@ -98,6 +121,13 @@ export function AdminDashboardPage() {
           label="Active instances"
           value={s.activeInstances}
           to="/admin/instances"
+        />
+        <Tile
+          icon={<TerminalSquare className={icon} aria-hidden />}
+          label="Active attackboxes"
+          value={s.activeAttackboxes}
+          detail={s.sandbox ? `sandbox: ${s.sandbox.runtime}` : undefined}
+          to="/admin/attackboxes"
         />
         <Tile
           icon={<AlertTriangle className={icon} aria-hidden />}

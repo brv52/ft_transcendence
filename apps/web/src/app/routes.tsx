@@ -51,6 +51,10 @@ const AdminInstancesPage = lazyNamed(
   () => import('@/pages/admin/AdminInstancesPage'),
   'AdminInstancesPage',
 );
+const AdminAttackboxesPage = lazyNamed(
+  () => import('@/pages/admin/AdminAttackboxesPage'),
+  'AdminAttackboxesPage',
+);
 const AdminAlertsPage = lazyNamed(() => import('@/pages/admin/AdminAlertsPage'), 'AdminAlertsPage');
 const AdminAnnouncementsPage = lazyNamed(
   () => import('@/pages/admin/AdminAnnouncementsPage'),
@@ -149,6 +153,7 @@ export const routes: RouteObject[] = [
           { path: 'teams', element: <AdminTeamsPage /> },
           { path: 'challenges', element: <AdminChallengesPage /> },
           { path: 'instances', element: <AdminInstancesPage /> },
+          { path: 'attackboxes', element: <AdminAttackboxesPage /> },
           { path: 'alerts', element: <AdminAlertsPage /> },
           { path: 'announcements', element: <AdminAnnouncementsPage /> },
           { path: 'config', element: <AdminConfigPage /> },

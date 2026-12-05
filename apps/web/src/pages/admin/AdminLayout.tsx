@@ -9,6 +9,7 @@ const LINKS = [
   { to: '/admin/teams', label: 'Teams' },
   { to: '/admin/challenges', label: 'Challenges' },
   { to: '/admin/instances', label: 'Instances' },
+  { to: '/admin/attackboxes', label: 'Attackboxes' },
   { to: '/admin/alerts', label: 'Alerts' },
   { to: '/admin/announcements', label: 'Announcements' },
   { to: '/admin/config', label: 'Config' },

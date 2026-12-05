@@ -1,4 +1,5 @@
 import type {
+  AdminAttackboxView,
   AdminCtfConfig,
   AdminInstanceView,
   AdminStats,
@@ -18,6 +19,7 @@ export const ak = {
   stats: ['admin', 'stats'] as const,
   users: (f: object) => ['admin', 'users', f] as const,
   instances: (f: object) => ['admin', 'instances', f] as const,
+  attackboxes: (f: object) => ['admin', 'attackboxes', f] as const,
   alerts: (f: object) => ['admin', 'alerts', f] as const,
   audit: (f: object) => ['admin', 'audit', f] as const,
   config: ['admin', 'config'] as const,
@@ -57,6 +59,17 @@ export const useAdminInstances = (f: { page: number; active: boolean }) =>
     queryKey: ak.instances(f),
     queryFn: () =>
       page<AdminInstanceView>('/admin/instances', { page: f.page, active: f.active || undefined }),
+    placeholderData: keepPreviousData,
+  });
+
+export const useAdminAttackboxes = (f: { page: number; active: boolean }) =>
+  useQuery({
+    queryKey: ak.attackboxes(f),
+    queryFn: () =>
+      page<AdminAttackboxView>('/admin/attackboxes', {
+        page: f.page,
+        active: f.active || undefined,
+      }),
     placeholderData: keepPreviousData,
   });
 
