@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { watchConsole } from '../support/console';
+import { expect, submitCredentials, test } from '../support/fixtures';
+import { goClient, watchConsole } from '../support/console';
 
 /**
  * P10.9 / P11.5: the lab UI (multi-flag progress, topology) and the web terminal, end to end through
@@ -18,7 +18,7 @@ test('lab UI, attackbox and web terminal', async ({ page }) => {
     await page.getByLabel('Username').fill(`abx${id}`);
     await page.getByLabel('Password', { exact: true }).fill('Correct-Horse-42!');
     await page.locator('#acceptTerms').click();
-    await page.getByRole('button', { name: 'Create account' }).click();
+    await submitCredentials(page, page.getByRole('button', { name: 'Create account' }));
     await expect(page).toHaveURL(/\/team$/);
     const form = page.getByRole('form', { name: 'Create a team' });
     await form.getByLabel('Team name').fill(`Breachers ${id}`);
@@ -59,7 +59,9 @@ test('lab UI, attackbox and web terminal', async ({ page }) => {
   });
 
   await test.step('stop the attackbox', async () => {
-    await page.goto('/challenges/lab-corp-breach');
+    // Client-side: a full reload needs a session refresh, and the attackbox's new Docker network
+    // can make Chromium (on the same host) abort it with ERR_NETWORK_CHANGED.
+    await goClient(page, '/challenges/lab-corp-breach');
     const panel = dialog.getByRole('region', { name: 'Attackbox' });
     await panel.getByRole('button', { name: /stop/i }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Stop' }).click();

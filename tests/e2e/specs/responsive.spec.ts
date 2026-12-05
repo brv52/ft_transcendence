@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from '../support/fixtures';
 import { login } from '../support/auth';
 import { goClient } from '../support/console';
 import { ROUTES } from '../support/routes';

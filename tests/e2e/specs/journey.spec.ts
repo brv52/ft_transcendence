@@ -1,4 +1,10 @@
-import { expect, request, test } from '@playwright/test';
+import {
+  expect,
+  request,
+  submitCredentials,
+  test,
+  waitOutCredentialLimit,
+} from '../support/fixtures';
 import { watchConsole } from '../support/console';
 
 /**
@@ -20,6 +26,7 @@ test('register → team → instance → solve → live scoreboard', async ({ br
   await expect(board.getByText(team)).toHaveCount(0);
 
   const player = await browser.newContext();
+  await waitOutCredentialLimit(player, test.info());
   const page = await player.newPage();
   const problems = watchConsole(page);
 
@@ -29,7 +36,7 @@ test('register → team → instance → solve → live scoreboard', async ({ br
     await page.getByLabel('Username').fill(username);
     await page.getByLabel('Password', { exact: true }).fill('Correct-Horse-42!');
     await page.locator('#acceptTerms').click();
-    await page.getByRole('button', { name: 'Create account' }).click();
+    await submitCredentials(page, page.getByRole('button', { name: 'Create account' }));
     await expect(page).toHaveURL(/\/team$/);
   });
 
