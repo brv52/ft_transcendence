@@ -1,0 +1,70 @@
+schema: 2
+slug: lab-corp-breach
+title: 'Corp Breach'
+category: lab
+difficulty: MEDIUM
+author: admin
+description: |
+  Corp's portal is exposed in the DMZ. Breach it, pivot into the internal network, loot the
+  database and own the admin host.
+
+  Three flags: `web` (foothold), `db` (database) and `root` (admin host).
+flags:
+  - {
+      name: web,
+      label: 'Foothold',
+      type: DYNAMIC,
+      env: FLAG_WEB,
+      scoring: { type: DYNAMIC, initial: 200, minimum: 50, decay: 20 },
+    }
+  - {
+      name: db,
+      label: 'Database',
+      type: DYNAMIC,
+      env: FLAG_DB,
+      scoring: { type: DYNAMIC, initial: 250, minimum: 75, decay: 20 },
+    }
+  - {
+      name: root,
+      label: 'Admin root',
+      type: DYNAMIC,
+      env: FLAG_ROOT,
+      scoring: { type: DYNAMIC, initial: 400, minimum: 100, decay: 20 },
+    }
+deploy:
+  kind: lab
+  security: machine
+  ttl: 3600
+  attackbox: true
+  networks:
+    - { name: dmz }
+    - { name: internal }
+  hosts:
+    - name: web
+      image: flaghub/chal-lab-corp-breach-web
+      networks: [dmz, internal]
+      expose: [{ port: 80, protocol: http, label: 'Corp portal' }]
+      entry: true
+    - name: db
+      image: flaghub/chal-lab-corp-breach-db
+      networks: [internal]
+    - name: admin
+      image: flaghub/chal-lab-corp-breach-admin
+      networks: [internal]
+      security: machine
+hints:
+  - {
+      content: 'The portal download feature does not sanitise paths. What lives in an app root?',
+      cost: 0,
+    }
+  - {
+      content: 'The /dev/render page evaluates templates. Jinja2 SSTI gives you code execution.',
+      cost: 50,
+    }
+  - {
+      content: 'The database holds more than one secret. Who can log into admin, and how?',
+      cost: 75,
+    }
+  - { content: 'A root cron job runs a world-writable script every minute.', cost: 100 }
+checker: solve.py
+state: PUBLISHED

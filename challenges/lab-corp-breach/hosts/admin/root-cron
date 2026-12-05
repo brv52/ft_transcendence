@@ -1,0 +1,2 @@
+# Root runs the backup script every minute (world-writable: the privesc).
+* * * * * root /opt/backup/backup.sh
