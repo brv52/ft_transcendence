@@ -98,7 +98,11 @@ export function ChallengeDialog() {
                 <CheckCircle2 className="h-4 w-4" aria-hidden /> Your team captured every flag.
               </p>
             ) : inTeam || isAdmin ? (
-              <FlagForm challengeId={c.id} flagFormat={c.flagFormat} />
+              <FlagForm
+                challengeId={c.id}
+                flagFormat={c.flagFormat}
+                multiFlag={c.flags.length > 1}
+              />
             ) : (
               <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
                 <Link to="/team" className="font-medium text-warning underline">

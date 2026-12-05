@@ -12,9 +12,12 @@ import { pts } from './meta';
 export function FlagForm({
   challengeId,
   flagFormat,
+  multiFlag = false,
 }: {
   challengeId: string;
   flagFormat: string | null;
+  /** Several flags: name the one that matched. Single-flag challenges keep the v1 wording. */
+  multiFlag?: boolean;
 }) {
   const qc = useQueryClient();
   const form = useZodForm(FlagSubmitDto, { defaultValues: { flag: '' } });
@@ -31,9 +34,13 @@ export function FlagForm({
       }
       form.reset();
       // Name the flag that matched when the challenge has more than one.
-      const which = r.flagLabel ? ` (${r.flagLabel})` : '';
+      const which = multiFlag && r.flagLabel ? ` (${r.flagLabel})` : '';
       if (r.alreadySolved) {
-        toast.info(`Correct${which} — your team had already captured this flag.`);
+        toast.info(
+          multiFlag
+            ? `Correct${which} — your team had already captured this flag.`
+            : 'Correct — your team had already solved this one.',
+        );
       } else if (r.points === undefined) {
         toast.success(`Correct flag${which} (admin test, not scored).`);
       } else {

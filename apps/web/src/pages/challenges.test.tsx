@@ -141,12 +141,14 @@ describe('Challenge dialog', () => {
   });
 
   it('flag submission: wrong, correct with first blood, already solved, rate limited', async () => {
+    const named = { flagName: 'flag', flagLabel: 'Flag' };
     let n = 0;
     const replies: [number, unknown][] = [
       [200, { correct: false, alreadySolved: false }],
-      [200, { correct: true, alreadySolved: false, points: 100, firstBlood: true }],
-      [200, { correct: true, alreadySolved: false, points: 90, firstBlood: false }],
-      [200, { correct: true, alreadySolved: true }],
+      // The API names the matching flag even on single-flag challenges; the toast must not.
+      [200, { correct: true, alreadySolved: false, points: 100, firstBlood: true, ...named }],
+      [200, { correct: true, alreadySolved: false, points: 90, firstBlood: false, ...named }],
+      [200, { correct: true, alreadySolved: true, ...named }],
       [429, apiError(429, 'Too many requests')],
     ];
     const { m, user } = await openChallenge([
@@ -176,11 +178,60 @@ describe('Challenge dialog', () => {
 
     await user.type(input, 'flag{{yes}');
     await user.click(submit);
-    await waitFor(() => expect(toast.info).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith('Correct — your team had already solved this one.'),
+    );
 
     await user.type(input, 'flag{{yes}');
     await user.click(submit);
     expect(await screen.findByText(/Too many requests/)).toBeInTheDocument();
+  });
+
+  it('multi-flag submission names the captured flag and announces completion', async () => {
+    const flags = [
+      { name: 'user', label: 'User', value: 100, solves: 0, solvedByMyTeam: false },
+      { name: 'root', label: 'Root', value: 200, solves: 0, solvedByMyTeam: false },
+    ];
+    let n = 0;
+    const replies = [
+      {
+        correct: true,
+        alreadySolved: false,
+        points: 100,
+        firstBlood: true,
+        flagName: 'user',
+        flagLabel: 'User',
+      },
+      { correct: true, alreadySolved: true, flagName: 'user', flagLabel: 'User' },
+      {
+        correct: true,
+        alreadySolved: false,
+        points: 180,
+        firstBlood: false,
+        flagName: 'root',
+        flagLabel: 'Root',
+        challengeCompleted: true,
+        completionFirstBlood: true,
+      },
+    ];
+    const { user } = await openChallenge([
+      ...base(),
+      { path: '/challenges/ch-1', body: detail({ flags }) },
+      { method: 'POST', path: '/challenges/ch-1/submit', reply: () => [200, replies[n++]] },
+    ]);
+    const input = await screen.findByLabelText('Flag');
+    const submit = screen.getByRole('button', { name: 'Submit' });
+    for (let i = 0; i < replies.length; i++) {
+      await user.type(input, 'flag{{yes}');
+      await user.click(submit);
+      await waitFor(() => expect(input).toHaveValue(''));
+    }
+    expect(toast.success).toHaveBeenCalledWith('First blood (User)! +100 pts');
+    expect(toast.info).toHaveBeenCalledWith(
+      'Correct (User) — your team had already captured this flag.',
+    );
+    expect(toast.success).toHaveBeenCalledWith('Correct (Root)! +180 pts');
+    expect(toast.success).toHaveBeenCalledWith('Full pwn — first team to capture every flag!');
   });
 
   it('admins test flags without scoring and see the flag format hint', async () => {
