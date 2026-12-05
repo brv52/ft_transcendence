@@ -88,11 +88,14 @@ export function profileFor(
         allowReadonlyRootfs: false,
       };
     case 'attackbox':
+      // The attackbox always runs on runc, never gVisor: labs attach their networks to the box
+      // while it is already running (§B5 auto-attach), and gVisor's netstack is fixed at sandbox
+      // start — a hot-plugged interface never gets a route, so the box could not reach the lab.
+      // It stays isolated by its dropped caps, internal-only networks and blocked egress regardless.
       return {
         name,
         capAdd: ATTACKBOX_CAPS,
         noNewPrivileges: false,
-        runtime: sandboxed,
         limits: cfg.attackbox,
         tmpfs: 'rw,exec,nosuid,size=64m',
         allowReadonlyRootfs: false,

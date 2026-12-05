@@ -61,6 +61,8 @@ describe('profileFor', () => {
       expect(p.capAdd).not.toContain(cap);
       expect(MACHINE_CAPS).not.toContain(cap);
     }
-    expect(p.runtime).toBe('runsc');
+    // Never gVisor, even when it is available: labs hot-attach their networks to the running box
+    // and gVisor's netstack cannot pick up a hot-plugged interface.
+    expect(p.runtime).toBeUndefined();
   });
 });
