@@ -8,6 +8,7 @@ module.exports = {
   transform: { '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }] },
   moduleFileExtensions: ['ts', 'js', 'json'],
   globalSetup: '<rootDir>/test/e2e/global-setup.ts',
+  setupFilesAfterEnv: ['<rootDir>/test/e2e/fixed-hour.ts'],
   collectCoverageFrom: split.e2e,
   coverageDirectory: 'coverage-e2e',
   coverageThreshold: { global: { lines: 85, branches: 70, functions: 85, statements: 85 } },
