@@ -100,12 +100,19 @@ export function SocketProvider({
   useEffect(() => {
     let everConnected = false;
     let authRetries = 0;
+    // Set when who-we-are changed while the handshake was still in flight; see the subscriber below.
+    let reconnectWhenUp = false;
 
     const reconnectWithFreshToken = () => {
       void session.refresh().finally(() => socket.connect());
     };
 
     const onConnect = () => {
+      if (reconnectWhenUp) {
+        reconnectWhenUp = false;
+        socket.disconnect().connect();
+        return;
+      }
       authRetries = 0;
       setState('connected');
       // Events may have been missed while offline (§11): refetch what is live.
@@ -123,6 +130,8 @@ export function SocketProvider({
       if (reason === 'io server disconnect') reconnectWithFreshToken();
     };
     const onConnectError = (err: Error) => {
+      // The next attempt reads the current token anyway.
+      reconnectWhenUp = false;
       if (err.message === 'unauthorized' && authRetries++ < 1) reconnectWithFreshToken();
     };
     const onRevoked = () => {
@@ -164,7 +173,9 @@ export function SocketProvider({
     const unsubscribe = session.subscribe((token) => {
       if ((token !== null) !== authed) {
         authed = token !== null;
-        socket.disconnect().connect();
+        // Closing a WebSocket mid-handshake logs a browser warning; wait until it is up instead.
+        if (socket.connected) socket.disconnect().connect();
+        else reconnectWhenUp = true;
       }
     });
 

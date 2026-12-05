@@ -201,6 +201,7 @@ export class FakeSocket {
     ...args: unknown[]
   ) {
     if (event === 'connect') this.connected = true;
+    if (event === 'disconnect') this.connected = false;
     act(() => {
       for (const fn of [...(this.handlers.get(event) ?? [])]) fn(...args);
     });

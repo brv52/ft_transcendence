@@ -175,12 +175,33 @@ describe('SocketProvider', () => {
 
   it('logging in or out reconnects so the server re-evaluates rooms; token refreshes do not', () => {
     const { socket } = setup();
+    socket.serverEmit('connect');
     act(() => session.set('t1'));
     expect(socket.disconnectCalls).toBe(1);
+    socket.serverEmit('connect');
     act(() => session.set('t2'));
     expect(socket.disconnectCalls).toBe(1);
     act(() => session.set(null));
     expect(socket.disconnectCalls).toBe(2);
+  });
+
+  it('a login during the handshake waits for the connection instead of aborting it', () => {
+    const { socket, invalidate } = setup();
+    act(() => session.set('t1'));
+    expect(socket.disconnectCalls).toBe(0);
+    socket.serverEmit('connect');
+    expect(socket.disconnectCalls).toBe(1);
+    expect(socket.connectCalls).toBe(2);
+    // The deferred bounce is not a "reconnect after an outage": no refetch, no banner.
+    socket.serverEmit('connect');
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('status')).toBeNull();
+    // A failed attempt drops the pending bounce: the retry already carries the new token.
+    socket.serverEmit('disconnect', 'transport close');
+    act(() => session.set(null));
+    socket.serverEmit('connect_error', new Error('xhr poll error'));
+    socket.serverEmit('connect');
+    expect(socket.disconnectCalls).toBe(1);
   });
 
   it('useSocketEvent subscribes with the latest handler and cleans up', () => {
