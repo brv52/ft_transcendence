@@ -1,0 +1,43 @@
+schema: 2
+slug: machine-lighthouse
+title: 'Lighthouse'
+category: machine
+difficulty: MEDIUM
+author: admin
+description: |
+  The old lighthouse still runs its maintenance panel. Get a shell, become the **keeper**,
+  then take the whole tower.
+
+  Two flags: `user` (the keeper's) and `root`.
+flags:
+  - {
+      name: user,
+      label: 'User',
+      type: DYNAMIC,
+      env: FLAG_USER,
+      scoring: { type: DYNAMIC, initial: 200, minimum: 50, decay: 20 },
+    }
+  - {
+      name: root,
+      label: 'Root',
+      type: DYNAMIC,
+      env: FLAG_ROOT,
+      scoring: { type: DYNAMIC, initial: 300, minimum: 100, decay: 20 },
+    }
+deploy:
+  kind: single
+  security: machine
+  ttl: 3600
+  attackbox: true
+  hosts:
+    - name: lighthouse
+      image: flaghub/chal-machine-lighthouse
+      expose:
+        - { port: 80, protocol: http, label: 'Lighthouse panel' }
+        - { port: 22, protocol: ssh, label: 'SSH', user: keeper }
+hints:
+  - { content: 'The diagnostics page passes your input to a shell command.', cost: 0 }
+  - { content: 'Developers leave backups next to their configuration files.', cost: 50 }
+  - { content: 'What may the keeper run as root? GTFOBins knows.', cost: 75 }
+checker: solve.py
+state: PUBLISHED

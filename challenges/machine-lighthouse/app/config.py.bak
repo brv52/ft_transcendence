@@ -1,0 +1,5 @@
+# Lighthouse panel configuration - backup before the 2019 migration.
+# TODO: remove this file once the new panel is live.
+PANEL_TITLE = "Lighthouse panel"
+MAINTENANCE_USER = "keeper"
+MAINTENANCE_PASSWORD = "Beacon-Keeper-1987"  # also the keeper's SSH password
