@@ -111,9 +111,9 @@ totp() { dc exec -T api node -e "process.stdout.write(require('otplib').authenti
   [ "$(dc exec -T api id -u)" != 0 ]
   run dc exec -T api sh -c 'touch /app/dist/x'
   [ "$status" -ne 0 ]
-  # compose prints ":0" (or fails) for an unpublished port
-  run dc port api 3000
-  [ "$status" -ne 0 ] || [[ "$output" =~ ^:?0?$ ]]
+  # `docker port` lists every published mapping and prints nothing when there is none
+  # (`compose port` output for an unpublished port differs between Compose versions).
+  [ -z "$(docker port "$(dc ps -q api)")" ]
 }
 
 @test "a restart is idempotent (migrations + seed rerun cleanly)" {
