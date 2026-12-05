@@ -114,10 +114,14 @@ Open two windows side by side: A as `neo`, B as a guest on **Scoreboard**.
    (HTTP + SSH). Start it, launch the **attackbox**, open its terminal, and follow
    `challenges/machine-lighthouse/SOLUTION.md` (command injection → keeper → `sudo find`). Each flag
    submits and scores independently; the card shows `2/2 flags` once both are in.
-10. **Lab:** open `lab-corp-breach` (three hosts on `dmz`/`internal`). The attackbox sits on `dmz`
-    only, so you pivot through `web` (LFI → SSTI → `psql` → `ssh ops@admin` → cron). Three flags.
-11. **Isolation & sandbox:** `infra/scripts/isolation-check.sh` prints 8 PASS/FAIL checks (no egress,
-    no platform, dropped caps, proxy `EXEC=0`). `./flaghub doctor` and **Admin → Dashboard** report
+10. **Lab:** open `lab-corp-breach` (three hosts on `dmz`/`internal`). The dialog draws the topology
+    (which hosts your attackbox reaches vs. the internal ones). The attackbox sits on `dmz` only, so
+    you pivot through `web` (LFI → SSTI → `psql` → `ssh ops@admin` → cron). Three flags.
+11. **Isolation & sandbox:** `infra/scripts/isolation-check.sh` prints the static PASS/FAIL checks
+    (no egress, no platform, dropped caps, proxy `EXEC=0`, gVisor present); `infra/scripts/isolation-check.sh --live`
+    adds the full §18.4 list against two throwaway teams (17 checks: egress, cross-team, platform,
+    ticket single-use + cross-team refusal, `docker inspect` of the machine/strict profiles, no flag
+    in process environments, the instance cap). `./flaghub doctor` and **Admin → Dashboard** report
     whether gVisor (`runsc`) is active or the sandbox is degraded.
 12. **Authoring:** as an author, open a challenge's editor — **Flags**, **Deployment** (validated
     `deploy` spec) and **Solvability checks** (runs `solve.py`) sit beside hints and files.

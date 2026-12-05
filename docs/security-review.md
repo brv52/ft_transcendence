@@ -142,14 +142,20 @@ need SUID/SSH, and a per-team **attackbox** with a browser terminal. Its threat 
   privilege-separation sandbox runs) and allows SUID. It still never grants `NET_ADMIN`,
   `SYS_ADMIN` or `SYS_PTRACE`, stays non-privileged, and is memory/CPU/PID-capped
   (`apps/orchestrator/src/profiles.ts`, `profiles.spec.ts`).
-- **gVisor (optional, auto-detected).** When the host has the `runsc` runtime, `machine` containers
-  and the attackbox run under it for a second kernel boundary; otherwise they fall back to `runc`
-  and the platform reports **sandbox degraded** (admin dashboard, `GET /meta`). The fallback is a
-  documented, accepted risk, not a silent one.
+- **gVisor (auto-detected).** When the host has the `runsc` runtime, `machine` challenge containers
+  run under it for a second kernel boundary; otherwise they fall back to `runc` and the platform
+  reports **sandbox degraded** (admin dashboard, `GET /meta`). The fallback is a documented, accepted
+  risk, not a silent one. The **attackbox deliberately stays on `runc`** even when gVisor is present:
+  labs attach their networks to the already-running box, and gVisor's netstack is fixed at sandbox
+  start, so a hot-plugged interface would never get a route. The attackbox is instead isolated by its
+  dropped caps, internal-only networks and blocked egress (below) — it holds no flags and runs the
+  authenticated player's own commands.
 - **No egress, no platform, no cross-team.** Every instance/lab network is an internal bridge with
   IP masquerade off; the attackbox joins only its own team's networks. A container therefore cannot
   reach the internet, the platform (API/DB/Vault), or another team's instances. `infra/scripts/isolation-check.sh`
-  probes all of this live (8 checks).
+  probes the platform invariants, and `--live` provisions two teams and asserts the full §18.4 list
+  against real containers (egress, cross-team, platform, ticket single-use and cross-team refusal,
+  profile settings, no flag in process environments, the instance cap) — 17 checks, all PASS.
 - **Flags never sit in a process environment.** Dynamic flags are injected as build/run env only
   long enough for each image's entrypoint to write them to files with correct owners/modes, then the
   services start under `env -i` (see both seed challenges' entrypoints). `/proc/<pid>/environ`
@@ -160,7 +166,8 @@ need SUID/SSH, and a per-team **attackbox** with a browser terminal. Its threat 
   terminal gateway. A terminal session needs a single-use, 60 s, team-scoped JWT ticket (issued by
   the API, rate-limited and audited), exchanged for an HttpOnly/Secure/SameSite=Strict cookie scoped
   to `/terminal/<box>/`. The gateway injects the box's Basic-auth credential and strips the client's
-  cookies; WebSocket upgrades require the exact public `Origin` and are session-capped. The WAF
+  cookies; WebSocket upgrades require an `Origin` from the configured allow-list (the hosts the stack
+  is served under) and are session-capped. The WAF
   proxies `/terminal/` with its own headers (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`,
   `no-store`) and still inspects requests (`tests/integration/waf.bats`).
 - **Checks.** Solvability checks run the author's `solve.py` inside the attackbox image against a
