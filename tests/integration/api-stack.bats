@@ -48,7 +48,7 @@ totp() { dc exec -T api node -e "process.stdout.write(require('otplib').authenti
 
 @test "boot applied migrations and seeded reference data + one admin" {
   [ "$(psql_q 'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL')" -ge 1 ]
-  [ "$(psql_q 'SELECT count(*) FROM "Category"')" = 6 ]
+  [ "$(psql_q 'SELECT count(*) FROM "Category"')" = 8 ]
   [ "$(psql_q "SELECT count(*) FROM \"User\" WHERE role='ADMIN'")" = 1 ]
 }
 
@@ -120,7 +120,7 @@ totp() { dc exec -T api node -e "process.stdout.write(require('otplib').authenti
   dc restart api >/dev/null 2>&1
   dc up -d --wait api >/dev/null 2>&1
   [ "$(psql_q "SELECT count(*) FROM \"User\" WHERE role='ADMIN'")" = 1 ]
-  [ "$(psql_q 'SELECT count(*) FROM "Category"')" = 6 ]
+  [ "$(psql_q 'SELECT count(*) FROM "Category"')" = 8 ]
   dc logs api | grep -q '"admin":"exists"'
   [ "$(status "$(api GET /health/ready)")" = 200 ]
 }
