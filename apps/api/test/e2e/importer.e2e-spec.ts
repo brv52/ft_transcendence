@@ -19,7 +19,33 @@ const STATIC_FLAGS: Record<string, string> = {
   'forensics-pcap': 'FLAG{b4s1c_4uth_1s_jus7_b4s3_64}',
 };
 const DYNAMIC_SLUGS = ['web-sqli-login', 'web-jwt-none', 'pwn-bof-basic'];
-const ALL_SLUGS = [...Object.keys(STATIC_FLAGS), ...DYNAMIC_SLUGS];
+
+/** schema-2 challenges with several named DYNAMIC flags and machine/lab deployments. */
+const MULTIFLAG: Record<
+  string,
+  { deployKind: 'SINGLE' | 'LAB'; hosts: number; networks: number; flags: [string, string][] }
+> = {
+  'machine-lighthouse': {
+    deployKind: 'SINGLE',
+    hosts: 1,
+    networks: 1,
+    flags: [
+      ['user', 'FLAG_USER'],
+      ['root', 'FLAG_ROOT'],
+    ],
+  },
+  'lab-corp-breach': {
+    deployKind: 'LAB',
+    hosts: 3,
+    networks: 2,
+    flags: [
+      ['web', 'FLAG_WEB'],
+      ['db', 'FLAG_DB'],
+      ['root', 'FLAG_ROOT'],
+    ],
+  },
+};
+const ALL_SLUGS = [...Object.keys(STATIC_FLAGS), ...DYNAMIC_SLUGS, ...Object.keys(MULTIFLAG)];
 
 describe('Challenge importer (e2e)', () => {
   let t: TestApp;
@@ -39,7 +65,7 @@ describe('Challenge importer (e2e)', () => {
   });
   afterAll(() => t.close());
 
-  it('imports all 6 seed challenges: flags hashed, files attached, images set, SOLUTION.md excluded', async () => {
+  it('imports all seed challenges: flags hashed, files attached, images set, SOLUTION.md excluded', async () => {
     const admin = await actor(t, 'admin', { role: 'ADMIN' });
     const report = await importer.importAll(CHALLENGES_DIR, {
       mode: 'sync',
@@ -49,7 +75,7 @@ describe('Challenge importer (e2e)', () => {
     expect(report.errors).toEqual([]);
     expect(report.created.sort()).toEqual([...ALL_SLUGS].sort());
     expect(report.updated).toEqual([]);
-    expect(await t.prisma.challenge.count()).toBe(6);
+    expect(await t.prisma.challenge.count()).toBe(ALL_SLUGS.length);
 
     // STATIC flags are stored only as an HMAC of the real value; the plaintext never lands in a column.
     for (const [slug, value] of Object.entries(STATIC_FLAGS)) {
@@ -80,6 +106,36 @@ describe('Challenge importer (e2e)', () => {
       expect(d.hosts[0]).toMatchObject({ name: 'main', image: `flaghub/chal-${slug}:latest` });
       expect(d.hosts[0]!.expose[0]!.port).toBeGreaterThan(0);
     }
+
+    // schema-2 multi-flag challenges: every named DYNAMIC flag imported (hash null, envVar set),
+    // the deploy kind, host count and network count preserved.
+    for (const [slug, spec] of Object.entries(MULTIFLAG)) {
+      const c = await t.prisma.challenge.findUniqueOrThrow({
+        where: { slug },
+        include: { flags: { orderBy: { order: 'asc' } } },
+      });
+      expect(c.deployKind).toBe(spec.deployKind);
+      expect(c.security).toBe('MACHINE');
+      expect(c.attackboxEnabled).toBe(true);
+      expect(c.flags.map((f) => [f.name, f.envVar])).toEqual(spec.flags);
+      for (const f of c.flags) {
+        expect(f).toMatchObject({ type: 'DYNAMIC', hash: null });
+      }
+      const d = readDeploy(c.deploySpec);
+      expect(d.hosts).toHaveLength(spec.hosts);
+      expect(d.networks).toHaveLength(spec.networks);
+    }
+    // machine-lighthouse exposes two ports (HTTP + SSH); the lab has exactly one entry host.
+    const lh = readDeploy(
+      (await t.prisma.challenge.findUniqueOrThrow({ where: { slug: 'machine-lighthouse' } }))
+        .deploySpec,
+    );
+    expect(lh.hosts[0]!.expose.map((e) => e.protocol).sort()).toEqual(['http', 'ssh']);
+    const lab = readDeploy(
+      (await t.prisma.challenge.findUniqueOrThrow({ where: { slug: 'lab-corp-breach' } }))
+        .deploySpec,
+    );
+    expect(lab.hosts.filter((h) => h.entry)).toHaveLength(1);
 
     // Files declared in the manifests are attached with a correct sha256; SOLUTION.md is never a File.
     const expectedFiles: Record<string, string> = {
@@ -122,7 +178,7 @@ describe('Challenge importer (e2e)', () => {
     expect(second.created).toEqual([]);
     expect(second.updated.sort()).toEqual([...ALL_SLUGS].sort());
     expect(second.errors).toEqual([]);
-    expect(await t.prisma.challenge.count()).toBe(6);
+    expect(await t.prisma.challenge.count()).toBe(ALL_SLUGS.length);
     expect(await t.prisma.file.count()).toBe(3);
     // unchanged files keep their id (matched by name + sha256), so download URLs stay valid
     const after = await t.prisma.file.findMany({ select: { id: true }, orderBy: { id: 'asc' } });

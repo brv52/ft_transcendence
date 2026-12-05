@@ -184,10 +184,10 @@ describe('Seed (e2e)', () => {
     // Full demo bootstrap: teams + the real seed challenges + historical solves.
     const fullDemo = () => seeder({ SEED_DEMO_DATA: true, CHALLENGES_DIR }).run();
 
-    it('imports the 6 challenges and lays down historical solves for every demo team', async () => {
+    it('imports the seed challenges and lays down historical solves for every demo team', async () => {
       const report = await fullDemo();
       expect(report.demo).toBe('created');
-      expect(report.challenges).toEqual({ created: 6, skipped: 0, errors: 0 });
+      expect(report.challenges).toEqual({ created: 8, skipped: 0, errors: 0 });
       expect(report.demoSolves).toBe(12);
       expect(await t.prisma.solve.count()).toBe(12);
       // one submission row per solve, all correct, flags stored only as HMAC
