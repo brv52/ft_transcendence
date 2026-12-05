@@ -1,6 +1,7 @@
 # ---- Local-only planning docs ----
 FLAGHUB_SPEC.md
 FLAGHUB_UPDATE_MACHINES_LABS.md
+MVP_STATUS.md
 *:Zone.Identifier
 
 # ---- Secrets / environment ----
