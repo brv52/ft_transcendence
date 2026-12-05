@@ -206,7 +206,9 @@ services:
       <<: *vault-client
       NODE_ENV: ${NODE_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      PUBLIC_ORIGIN: https://${PUBLIC_HOST_RESOLVED:-localhost}:${HTTPS_PORT:-8443}
+      # The WebSocket Origin must match the host the page was served from. The platform is reachable
+      # under the detected host and under localhost/127.0.0.1, so allow all three.
+      PUBLIC_ORIGIN: https://${PUBLIC_HOST_RESOLVED:-localhost}:${HTTPS_PORT:-8443},https://localhost:${HTTPS_PORT:-8443},https://127.0.0.1:${HTTPS_PORT:-8443}
       TERMINAL_MAX_SESSIONS_PER_BOX: ${TERMINAL_MAX_SESSIONS_PER_BOX:-4}
       VAULT_ROLE_ID_FILE: /approle/role_id
       VAULT_SECRET_ID_FILE: /approle/secret_id

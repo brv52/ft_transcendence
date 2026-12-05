@@ -37,7 +37,7 @@ describe('terminal gateway', () => {
     });
     clock = Date.parse('2026-12-04T10:00:00Z');
     app = buildApp({
-      publicOrigin: ORIGIN,
+      publicOrigins: [ORIGIN, 'https://localhost:8443'],
       ticketSecret: SECRET,
       maxSessions: 2,
       cookieTtlSec: 900,
@@ -235,6 +235,13 @@ describe('terminal gateway', () => {
       a.ws!.close();
       jest.spyOn(store, 'openSession').mockRejectedValueOnce(new Error('redis down'));
       expect((await open({ origin: ORIGIN, cookie })).status).toBe(500);
+    });
+
+    it('accepts any configured Origin (the platform is reached under several hosts)', async () => {
+      const cookie = await exchange();
+      const a = await open({ origin: 'https://localhost:8443', cookie });
+      expect(await roundTrip(a.ws!, 'hi')).toBe('echo:hi');
+      a.ws!.close();
     });
 
     it('refuses a foreign Origin, a missing or foreign cookie, and unknown paths', async () => {

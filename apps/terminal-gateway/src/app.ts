@@ -19,7 +19,8 @@ const WS_PATH = new RegExp(`^/terminal/(${UUID})/ws(?:\\?.*)?$`);
 export const HEARTBEAT_MS = 30_000;
 
 export interface GatewayDeps {
-  publicOrigin: string;
+  /** Origins the WebSocket handshake may come from (the page's own origin, under any served host). */
+  publicOrigins: string[];
   ticketSecret: string;
   maxSessions: number;
   cookieTtlSec: number;
@@ -184,7 +185,7 @@ export function buildApp(deps: GatewayDeps): FastifyInstance {
       const m = WS_PATH.exec(req.url ?? '');
       if (!m) return refuse(socket, 404, 'Not Found');
       const abx = m[1]!;
-      if (req.headers.origin !== deps.publicOrigin) {
+      if (!req.headers.origin || !deps.publicOrigins.includes(req.headers.origin)) {
         log.warn(
           { event: 'ws-refused', reason: 'origin', origin: req.headers.origin, attackboxId: abx },
           'Terminal refused',

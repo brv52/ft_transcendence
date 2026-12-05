@@ -24,7 +24,7 @@ async function main(): Promise<void> {
     password: secrets.redisPassword || undefined,
   });
   const app = buildApp({
-    publicOrigin: config.PUBLIC_ORIGIN,
+    publicOrigins: config.PUBLIC_ORIGIN,
     ticketSecret: secrets.ticketSecret,
     maxSessions: config.TERMINAL_MAX_SESSIONS_PER_BOX,
     cookieTtlSec: config.TERMINAL_COOKIE_TTL_SEC,
@@ -32,7 +32,7 @@ async function main(): Promise<void> {
     logger,
   });
   await app.listen({ host: '0.0.0.0', port: config.PORT });
-  logger.info({ port: config.PORT, origin: config.PUBLIC_ORIGIN }, 'Terminal gateway ready');
+  logger.info({ port: config.PORT, origins: config.PUBLIC_ORIGIN }, 'Terminal gateway ready');
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Shutting down');

@@ -9,14 +9,20 @@ describe('config', () => {
     expect(loadConfig({})).toMatchObject({
       PORT: 8080,
       SECRETS_SOURCE: 'vault',
-      PUBLIC_ORIGIN: 'https://localhost:8443',
+      PUBLIC_ORIGIN: ['https://localhost:8443'],
       TERMINAL_MAX_SESSIONS_PER_BOX: 4,
       TERMINAL_COOKIE_TTL_SEC: 900,
     });
   });
+  it('parses PUBLIC_ORIGIN as a comma-separated allow-list', () => {
+    expect(
+      loadConfig({ PUBLIC_ORIGIN: 'https://10.0.0.5:8443, https://localhost:8443' }).PUBLIC_ORIGIN,
+    ).toEqual(['https://10.0.0.5:8443', 'https://localhost:8443']);
+  });
   it('validates the origin, env secrets and limits', () => {
     for (const bad of [
       { PUBLIC_ORIGIN: 'https://host/path' },
+      { PUBLIC_ORIGIN: 'https://ok:8443,https://bad/path' },
       { PUBLIC_ORIGIN: 'nope' },
       { NODE_ENV: 'production', SECRETS_SOURCE: 'env', TERMINAL_TICKET_SECRET: 'x'.repeat(40) },
       { SECRETS_SOURCE: 'env', TERMINAL_TICKET_SECRET: 'short' },

@@ -9,11 +9,31 @@ export const ConfigSchema = z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
     PORT: int(1, 65535).default(8080),
-    /** Exact Origin the browser sends for the WebSocket (https://host[:port]). */
+    /**
+     * Allowed Origin(s) the browser may send for the WebSocket, as a comma-separated list of
+     * `scheme://host[:port]`. The platform is reachable under more than one host (e.g. the LAN IP
+     * and `localhost`), and the WS Origin must match whichever one the page was served from.
+     */
     PUBLIC_ORIGIN: z
       .string()
-      .url()
-      .refine((v) => /^https?:\/\/[^/]+$/.test(v), 'Origin only: scheme://host[:port], no path')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      )
+      .pipe(
+        z
+          .array(
+            z
+              .string()
+              .refine(
+                (v) => /^https?:\/\/[^/]+$/.test(v),
+                'Origin only: scheme://host[:port], no path',
+              ),
+          )
+          .min(1),
+      )
       .default('https://localhost:8443'),
     SECRETS_SOURCE: z.enum(['vault', 'env']).default('vault'),
     VAULT_ADDR: z.string().url().default('https://vault:8200'),
