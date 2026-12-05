@@ -156,6 +156,12 @@ export class ChecksService implements OnModuleInit, OnModuleDestroy {
       slug: c.slug,
       deploy,
       env: this.flags.flagEnv(c, c.flags, CHECKER_TEAM_ID),
+      // EXPECTED_FLAGS for solve.py: dynamic flags only (static ones exist here only as hashes).
+      expected: Object.fromEntries(
+        c.flags
+          .filter((f) => f.type === 'DYNAMIC')
+          .map((f) => [f.name, this.flags.dynamicFlag(c, f.name, CHECKER_TEAM_ID)]),
+      ),
       solver: solver.toString('base64'),
       timeoutSec: this.config.CHECKER_TIMEOUT,
     };

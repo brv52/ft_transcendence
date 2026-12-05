@@ -305,6 +305,10 @@ describe('Labs, deployments and checks (e2e)', () => {
         timeoutSec: 60,
       });
       expect(Buffer.from(job.solver, 'base64').toString()).toBe('print("pwned")\n');
+      expect(job.expected).toEqual({
+        web: flags.dynamicFlag(ch, 'web', CHECKER_TEAM_ID),
+        db: flags.dynamicFlag(ch, 'db', CHECKER_TEAM_ID),
+      });
       expect(job.env).toEqual({
         FLAG_WEB: flags.dynamicFlag(ch, 'web', CHECKER_TEAM_ID),
         FLAG_DB: flags.dynamicFlag(ch, 'db', CHECKER_TEAM_ID),
