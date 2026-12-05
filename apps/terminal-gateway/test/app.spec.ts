@@ -218,7 +218,11 @@ describe('terminal gateway', () => {
       expect(store.sessions.get(ABX)).toBe(2);
       a.ws!.close();
       b.ws!.close();
-      await new Promise((r) => setTimeout(r, 200));
+      // The decrement happens on the socket's close event; poll instead of a fixed sleep so the
+      // assertion is not flaky under parallel test load.
+      const deadline = Date.now() + 3000;
+      while (store.sessions.get(ABX) !== 0 && Date.now() < deadline)
+        await new Promise((r) => setTimeout(r, 20));
       expect(store.sessions.get(ABX)).toBe(0);
       expect(store.active.get(ABX)).toBe(clock);
     });
