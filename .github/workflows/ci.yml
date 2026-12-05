@@ -196,8 +196,14 @@ jobs:
         run: |
           set -euo pipefail
           for d in challenges/*/; do
-            [ -f "$d/Dockerfile" ] || continue
-            docker buildx build --load -t "flaghub/chal-$(basename "$d"):ci" "$d"
+            slug="$(basename "$d")"
+            # Single-host challenge: challenges/<slug>/Dockerfile.
+            [ -f "$d/Dockerfile" ] && docker buildx build --load -t "flaghub/chal-$slug:ci" "$d"
+            # Lab host images: challenges/<slug>/hosts/<host>/Dockerfile.
+            for h in "$d"hosts/*/; do
+              [ -f "$h/Dockerfile" ] || continue
+              docker buildx build --load -t "flaghub/chal-$slug-$(basename "$h"):ci" "$h"
+            done
           done
       - name: Integration tests (certs, vault, data stores, WAF)
         run: pnpm test:integration
