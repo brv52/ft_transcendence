@@ -210,7 +210,8 @@ jobs:
 
   browser:
     name: Browser e2e (full stack)
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.56 ships no Chromium build for newer images (ubuntu-latest = 26.04).
+    runs-on: ubuntu-24.04
     needs: [docker]
     timeout-minutes: 30
     steps:
