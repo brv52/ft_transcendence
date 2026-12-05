@@ -49,5 +49,10 @@
     "*.{json,md,yml,yaml,css,html}": [
       "prettier --write"
     ]
+  },
+  "pnpm": {
+    "overrides": {
+      "light-my-request": "6.6.0"
+    }
   }
 }
