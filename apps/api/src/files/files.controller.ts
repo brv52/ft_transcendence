@@ -12,7 +12,6 @@ import {
   StreamableFile,
   UploadedFile,
   UseGuards,
-  UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -74,7 +73,7 @@ export class FilesController {
   @ApiBearerAuth()
   @ApiConsumes('multipart/form-data')
   @ApiBody(multipart)
-  @UseInterceptors(UploadFile('USER_AVATAR'))
+  @UploadFile('USER_AVATAR')
   @Put('users/me/avatar')
   setMyAvatar(@CurrentUser() user: AuthUser, @UploadedFile() file?: TempUpload) {
     return this.files.setUserAvatar(user.id, file);
@@ -91,7 +90,7 @@ export class FilesController {
   @ApiConsumes('multipart/form-data')
   @ApiBody(multipart)
   @UseGuards(TeamCaptainGuard)
-  @UseInterceptors(UploadFile('TEAM_AVATAR'))
+  @UploadFile('TEAM_AVATAR')
   @Put('teams/:id/avatar')
   setTeamAvatar(
     @Param('id', uuid) id: string,
@@ -115,7 +114,7 @@ export class FilesController {
   @ApiConsumes('multipart/form-data')
   @ApiBody(multipart)
   @Roles('AUTHOR', 'ADMIN')
-  @UseInterceptors(UploadFile('CHALLENGE_ATTACHMENT'))
+  @UploadFile('CHALLENGE_ATTACHMENT')
   @Post('author/challenges/:id/files')
   async attach(
     @Param('id', uuid) id: string,

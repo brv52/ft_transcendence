@@ -256,6 +256,11 @@ describe('Files & avatars (e2e)', () => {
       await upload(pub.id, Buffer.from('a'), 'a.txt').expect(403);
       const player = await actor(t, 'player');
       await upload(ch.id, Buffer.from('a'), 'a.txt', player).expect(403);
+      await upload('not-a-uuid', Buffer.from('a'), 'a.txt').expect(400);
+      // Refusals that happen after multer wrote the temp file (bad id, not the author, published)
+      // must not leave it behind.
+      const { readdirSync } = await import('node:fs');
+      expect(readdirSync(join(uploads(), '.tmp'))).toEqual([]);
     });
 
     it('detach removes the file; DELETE /files/:id is owner/admin only', async () => {
