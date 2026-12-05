@@ -55,6 +55,13 @@ export function invalidateFor(qc: QueryClient, event: keyof ServerToClientEvents
       ['admin', 'instances'],
       ['admin', 'stats'],
     ],
+    'attackbox:status': [['attackbox']],
+    // A finished solvability check refreshes the author's challenge and its check history.
+    'check:status': [['author', 'challenges']],
+    'admin:attackbox': [
+      ['admin', 'attackboxes'],
+      ['admin', 'stats'],
+    ],
   };
   for (const queryKey of keys[event] ?? []) void qc.invalidateQueries({ queryKey });
 }
@@ -71,6 +78,9 @@ const INVALIDATING: (keyof ServerToClientEvents)[] = [
   'announcement:new',
   'admin:flag-share',
   'admin:instance',
+  'attackbox:status',
+  'check:status',
+  'admin:attackbox',
 ];
 
 export function SocketProvider({

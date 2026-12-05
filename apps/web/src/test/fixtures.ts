@@ -1,5 +1,16 @@
-import type { ChallengeCard, ChallengeDetail, InstanceView } from '@flaghub/shared';
+import {
+  type ChallengeCard,
+  type ChallengeDetail,
+  type ChallengeFlagView,
+  type InstanceView,
+  NO_DEPLOY,
+} from '@flaghub/shared';
 import type { CategoryView } from '@/lib/queries';
+
+/** A single implicit flag, as the API returns for a one-flag challenge. */
+const oneFlag = (value = 100, solves = 3, solvedByMyTeam = false): ChallengeFlagView[] => [
+  { name: 'flag', label: 'Flag', value, solves, solvedByMyTeam },
+];
 
 export const TEAM = { id: 't-1', name: 'pwners', slug: 'pwners', role: 'CAPTAIN' };
 
@@ -20,6 +31,10 @@ export function card(over: Partial<ChallengeCard> = {}): ChallengeCard {
     solvedByMyTeam: false,
     instanceType: 'NONE',
     hasFiles: false,
+    deployKind: 'NONE',
+    security: 'STRICT',
+    flags: oneFlag(),
+    completedByMyTeam: false,
     ...over,
   };
 }
@@ -43,13 +58,15 @@ export const cards: ChallengeCard[] = [
     value: 250,
     solves: 1,
     solvedByMyTeam: true,
+    completedByMyTeam: true,
+    flags: oneFlag(250, 1, true),
     instanceType: 'HTTP',
     hasFiles: true,
   }),
 ];
 
 export function detail(over: Partial<ChallengeDetail> = {}): ChallengeDetail {
-  return {
+  const base: ChallengeDetail = {
     id: 'ch-1',
     slug: 'sqli-101',
     title: 'SQLi 101',
@@ -66,8 +83,29 @@ export function detail(over: Partial<ChallengeDetail> = {}): ChallengeDetail {
     files: [],
     hints: [],
     instance: null,
-    ...over,
+    deployKind: 'NONE',
+    security: 'STRICT',
+    flags: oneFlag(),
+    completedByMyTeam: false,
+    deploy: { kind: 'NONE', security: 'STRICT', attackbox: false, hosts: [] },
   };
+  const c = { ...base, ...over };
+  // Derive v2 fields from the legacy overrides so existing single-flag tests stay valid.
+  if (!('deployKind' in over)) c.deployKind = c.instanceType === 'NONE' ? 'NONE' : 'SINGLE';
+  if (!('deploy' in over)) {
+    c.deploy =
+      c.instanceType === 'NONE'
+        ? { kind: 'NONE', security: 'STRICT', attackbox: false, hosts: [] }
+        : {
+            kind: 'SINGLE',
+            security: 'STRICT',
+            attackbox: false,
+            hosts: [{ name: 'main', entry: true, exposed: true }],
+          };
+  }
+  if (!('completedByMyTeam' in over)) c.completedByMyTeam = c.solvedByMyTeam;
+  if (!('flags' in over)) c.flags = oneFlag(c.value, c.solves, c.solvedByMyTeam);
+  return c;
 }
 
 export function instance(over: Partial<InstanceView> = {}): InstanceView {
@@ -81,6 +119,35 @@ export function instance(over: Partial<InstanceView> = {}): InstanceView {
     connection: 'http://ctf.local:31337',
     expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
     createdAt: new Date().toISOString(),
+    error: null,
+    kind: 'SINGLE',
+    endpoints: [
+      {
+        hostName: 'main',
+        host: 'ctf.local',
+        port: 31337,
+        protocol: 'http',
+        label: 'Web',
+        connection: 'http://ctf.local:31337',
+      },
+    ],
+    hosts: [{ name: 'main', entry: true, exposed: true }],
+    ...over,
+  };
+}
+
+export function attackbox(over: Record<string, unknown> = {}) {
+  return {
+    id: 'abx-1',
+    status: 'RUNNING',
+    ips: [
+      { network: 'fh-term-t1', ip: '172.30.0.2', label: 'Terminal' },
+      { network: 'fh-i1-dmz', ip: '172.20.0.5', instanceId: 'i-1', label: 'Corp Breach · dmz' },
+    ],
+    expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+    createdAt: new Date().toISOString(),
+    sessions: 0,
+    startedBy: { id: 'u-1', username: 'alice' },
     error: null,
     ...over,
   };
@@ -239,6 +306,13 @@ export function authorChallenge(over: Record<string, unknown> = {}) {
     internalPort: null,
     instanceTtlSec: null,
     readonlyRootfs: false,
+    flags: [],
+    deployKind: 'NONE',
+    security: 'STRICT',
+    attackboxEnabled: false,
+    ttlSec: null,
+    deploy: NO_DEPLOY,
+    hasChecker: false,
     hints: [{ id: 'h1', content: 'Look at the login form', cost: 0, order: 0 }],
     files: [
       {

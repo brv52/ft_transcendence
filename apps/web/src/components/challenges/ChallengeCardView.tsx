@@ -13,7 +13,9 @@ export function ChallengeCardView({
 }) {
   const { search } = useLocation();
   const full = isFullCard(c) ? c : null;
-  const solved = !!full?.solvedByMyTeam;
+  const solved = !!full?.completedByMyTeam;
+  const multiFlag = full && full.flags.length > 1;
+  const captured = full ? full.flags.filter((f) => f.solvedByMyTeam).length : 0;
   return (
     <Link
       to={{ pathname: `/challenges/${c.slug}`, search }}
@@ -39,6 +41,11 @@ export function ChallengeCardView({
           <span>
             {full.solves} {full.solves === 1 ? 'solve' : 'solves'}
           </span>
+          {multiFlag && (
+            <span title={`${captured} of ${full.flags.length} flags captured`}>
+              {captured}/{full.flags.length} flags
+            </span>
+          )}
           {full.instanceType !== 'NONE' && (
             <span className="inline-flex items-center gap-1" title="Has an instance">
               <Server className="h-3.5 w-3.5" aria-hidden />

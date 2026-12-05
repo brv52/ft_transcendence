@@ -206,7 +206,7 @@ describe('Challenge dialog', () => {
       ...base(),
       { path: '/challenges/ch-1', body: detail({ solvedByMyTeam: true }) },
     ]);
-    expect(await screen.findByText('Your team solved this challenge.')).toBeInTheDocument();
+    expect(await screen.findByText('Your team captured every flag.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Flag')).toBeNull();
   });
 

@@ -30,12 +30,25 @@ export function FlagForm({
         return;
       }
       form.reset();
-      if (r.alreadySolved) toast.info('Correct — your team had already solved this one.');
-      else if (r.points === undefined) toast.success('Correct flag (admin test, not scored).');
-      else
-        toast.success(
-          r.firstBlood ? `First blood! +${pts(r.points)}` : `Correct! +${pts(r.points)}`,
-        );
+      // Name the flag that matched when the challenge has more than one.
+      const which = r.flagLabel ? ` (${r.flagLabel})` : '';
+      if (r.alreadySolved) {
+        toast.info(`Correct${which} — your team had already captured this flag.`);
+      } else if (r.points === undefined) {
+        toast.success(`Correct flag${which} (admin test, not scored).`);
+      } else {
+        const gained = r.firstBlood
+          ? `First blood${which}! +${pts(r.points)}`
+          : `Correct${which}! +${pts(r.points)}`;
+        toast.success(gained);
+        if (r.challengeCompleted) {
+          toast.success(
+            r.completionFirstBlood
+              ? 'Full pwn — first team to capture every flag!'
+              : 'All flags captured — challenge complete!',
+          );
+        }
+      }
       void qc.invalidateQueries({ queryKey: ['challenges'] });
       void qc.invalidateQueries({ queryKey: ['scoreboard'] });
       void qc.invalidateQueries({ queryKey: ['me'] });

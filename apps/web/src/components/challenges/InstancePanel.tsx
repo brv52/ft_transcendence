@@ -1,4 +1,4 @@
-import type { InstanceType, InstanceView } from '@flaghub/shared';
+import type { InstanceView } from '@flaghub/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Play, RotateCcw, Square, TimerReset } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -31,15 +31,7 @@ const STATUS_BADGE = {
  * Per-team challenge instance (§13): start/stop/extend/restart, live status (the socket's
  * `instance:status` invalidates ['instances']), countdown and connection info.
  */
-export function InstancePanel({
-  challengeId,
-  instanceType,
-  inTeam,
-}: {
-  challengeId: string;
-  instanceType: InstanceType;
-  inTeam: boolean;
-}) {
+export function InstancePanel({ challengeId, inTeam }: { challengeId: string; inTeam: boolean }) {
   const qc = useQueryClient();
   const q = useInstance(challengeId, inTeam);
   const now = useNow();
@@ -93,25 +85,46 @@ export function InstancePanel({
           </p>
         )}
         {live.status === 'STOPPING' && <p className="text-sm text-muted-fg">Stopping…</p>}
-        {live.status === 'RUNNING' && live.connection && (
-          <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-3 py-2 font-mono text-sm">
-              {live.connection}
-            </code>
-            <CopyButton text={live.connection} label="Copy connection" />
-            {instanceType === 'HTTP' && (
-              <Button variant="outline" size="icon" asChild>
-                <a
-                  href={live.connection}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Open instance"
-                >
-                  <ExternalLink className="h-4 w-4" aria-hidden />
-                </a>
-              </Button>
-            )}
-          </div>
+        {live.status === 'RUNNING' && live.endpoints.length > 0 && (
+          <ul className="space-y-2">
+            {live.endpoints.map((e) => (
+              <li key={`${e.hostName}:${e.port}`} className="space-y-1">
+                {(live.kind === 'LAB' || live.endpoints.length > 1) && (
+                  <div className="flex items-center gap-2 text-xs text-muted-fg">
+                    <span className="font-medium text-fg">{e.hostName}</span>
+                    <span>{e.label}</span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-3 py-2 font-mono text-sm">
+                    {e.connection}
+                  </code>
+                  <CopyButton
+                    text={e.connection}
+                    label={
+                      live.endpoints.length === 1
+                        ? 'Copy connection'
+                        : `Copy ${e.hostName} connection`
+                    }
+                  />
+                  {e.protocol === 'http' && (
+                    <Button variant="outline" size="icon" asChild>
+                      <a
+                        href={`http://${e.host}:${e.port}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={
+                          live.endpoints.length === 1 ? 'Open instance' : `Open ${e.hostName}`
+                        }
+                      >
+                        <ExternalLink className="h-4 w-4" aria-hidden />
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
         {live.status === 'RUNNING' && (
           <p className="text-sm">

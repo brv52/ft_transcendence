@@ -20,6 +20,9 @@ import type {
   UserProfile,
   SessionView,
   AuthorChallengeView,
+  AttackboxView,
+  ChallengeCheckView,
+  PlatformMeta,
 } from '@flaghub/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, ApiError } from './api';
@@ -52,6 +55,9 @@ export const qk = {
   sessions: ['me', 'sessions'] as const,
   authorChallenges: ['author', 'challenges'] as const,
   authorChallenge: (id: string) => ['author', 'challenges', id] as const,
+  authorChecks: (id: string) => ['author', 'challenges', id, 'checks'] as const,
+  attackbox: ['attackbox'] as const,
+  meta: ['meta'] as const,
 };
 
 export interface CategoryView {
@@ -254,5 +260,31 @@ export function useAuthorChallenge(id: string | undefined) {
     queryKey: qk.authorChallenge(id ?? ''),
     queryFn: () => api.get<AuthorChallengeView>(`/author/challenges/${id}`),
     enabled: !!id,
+  });
+}
+
+export function useAuthorChecks(id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: qk.authorChecks(id ?? ''),
+    queryFn: () => api.get<ChallengeCheckView[]>(`/author/challenges/${id}/checks`),
+    enabled: !!id && enabled,
+  });
+}
+
+/** Public platform metadata: whether the machine sandbox is degraded, attackbox availability. */
+export function useMeta() {
+  return useQuery({
+    queryKey: qk.meta,
+    queryFn: () => api.get<PlatformMeta>('/meta', { auth: false }),
+    staleTime: 60_000,
+  });
+}
+
+/** The team's attackbox, or null when none is running (the API answers 204). */
+export function useAttackbox(enabled = true) {
+  return useQuery({
+    queryKey: qk.attackbox,
+    queryFn: async () => (await api.get<AttackboxView | undefined>('/attackbox')) ?? null,
+    enabled,
   });
 }

@@ -9,8 +9,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useChallenge, useChallenges } from '@/lib/queries';
+import { AttackboxPanel } from './AttackboxPanel';
 import { FileList } from './FileList';
 import { FlagForm } from './FlagForm';
+import { FlagProgress } from './FlagProgress';
 import { HintList } from './HintList';
 import { InstancePanel } from './InstancePanel';
 import { DIFFICULTY_CLASS, DIFFICULTY_LABEL, pts } from './meta';
@@ -72,7 +74,7 @@ export function ChallengeDialog() {
               {c.solves} {c.solves === 1 ? 'solve' : 'solves'}
             </span>
             {c.author && <span className="text-muted-fg">by {c.author}</span>}
-            {c.solvedByMyTeam && (
+            {c.completedByMyTeam && (
               <Badge variant="primary">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Solved
               </Badge>
@@ -87,13 +89,13 @@ export function ChallengeDialog() {
           <TabsContent value="challenge" className="mt-4 space-y-5">
             <Markdown>{c.description}</Markdown>
             <FileList files={c.files} />
-            {c.instanceType !== 'NONE' && (
-              <InstancePanel challengeId={c.id} instanceType={c.instanceType} inTeam={inTeam} />
-            )}
+            <FlagProgress flags={c.flags} />
+            {c.deploy.kind !== 'NONE' && <InstancePanel challengeId={c.id} inTeam={inTeam} />}
+            {c.deploy.attackbox && <AttackboxPanel inTeam={inTeam} />}
             <HintList challengeId={c.id} hints={c.hints} canUnlock={inTeam} />
-            {c.solvedByMyTeam && !isAdmin ? (
+            {c.completedByMyTeam && !isAdmin ? (
               <p className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/10 p-3 text-sm text-primary">
-                <CheckCircle2 className="h-4 w-4" aria-hidden /> Your team solved this challenge.
+                <CheckCircle2 className="h-4 w-4" aria-hidden /> Your team captured every flag.
               </p>
             ) : inTeam || isAdmin ? (
               <FlagForm challengeId={c.id} flagFormat={c.flagFormat} />
