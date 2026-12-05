@@ -21,6 +21,7 @@ export const ROUTES = {
     '/settings/profile',
     '/settings/security',
     '/settings/account',
+    '/terminal',
   ],
   admin: [
     '/author',
@@ -30,6 +31,7 @@ export const ROUTES = {
     '/admin/teams',
     '/admin/challenges',
     '/admin/instances',
+    '/admin/attackboxes',
     '/admin/alerts',
     '/admin/announcements',
     '/admin/config',
