@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ChallengeManifest, challengeImageName, ManifestFilePath } from '../src';
+import {
+  ChallengeManifest,
+  challengeImageName,
+  hostImageName,
+  ManifestFilePath,
+  parseChallengeManifest,
+} from '../src';
 
 const base = {
   slug: 'web-sqli-login',
@@ -80,5 +86,33 @@ describe('ChallengeManifest', () => {
 
   it('image names follow the build convention', () => {
     expect(challengeImageName('web-jwt-none')).toBe('flaghub/chal-web-jwt-none:latest');
+    expect(hostImageName('lab-corp-breach', 'web')).toBe('flaghub/chal-lab-corp-breach-web:latest');
+  });
+
+  it('a v2 manifest rejects duplicate files', () => {
+    const r = parseChallengeManifest({
+      schema: 2,
+      slug: 'dup-files',
+      title: 'Dup',
+      category: 'web',
+      difficulty: 'EASY',
+      description: 'x',
+      flags: [{ name: 'flag', type: 'DYNAMIC', env: 'FLAG' }],
+      deploy: {
+        kind: 'single',
+        hosts: [
+          {
+            name: 'main',
+            image: 'flaghub/chal-dup-files',
+            expose: [{ port: 80, protocol: 'http' }],
+          },
+        ],
+      },
+      files: ['files/a.txt', 'files/a.txt'],
+    });
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues.some((i) => i.message === 'Duplicate file')).toBe(true);
+    }
   });
 });
