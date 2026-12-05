@@ -15,7 +15,7 @@ const base = (extra: MockRoute[], team: unknown = TEAM): MockRoute[] => [
   ...signedIn({ team }),
   {
     path: '/meta',
-    body: { sandbox: { runtime: 'runsc', degraded: false }, attackbox: { enabled: true } },
+    body: { sandbox: { runtime: 'runc', degraded: false }, attackbox: { enabled: true } },
   },
   ...extra,
 ];

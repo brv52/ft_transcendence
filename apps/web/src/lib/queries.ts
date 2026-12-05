@@ -271,7 +271,7 @@ export function useAuthorChecks(id: string | undefined, enabled = true) {
   });
 }
 
-/** Public platform metadata: whether the machine sandbox is degraded, attackbox availability. */
+/** Public platform metadata: the instance runtime (always runc), attackbox availability. */
 export function useMeta() {
   return useQuery({
     queryKey: qk.meta,

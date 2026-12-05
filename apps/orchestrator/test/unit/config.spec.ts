@@ -12,7 +12,6 @@ describe('config', () => {
       PROBE_HOST: 'host.docker.internal',
       READY_TIMEOUT_MS: 30_000,
       LAB_READY_TIMEOUT_MS: 60_000,
-      INSTANCE_MACHINE_RUNTIME: 'auto',
       MACHINE_MEMORY: '512m',
       MACHINE_CPUS: 1,
       MACHINE_PIDS: 256,
@@ -22,12 +21,10 @@ describe('config', () => {
   });
 
   it('validates the machine and attackbox settings', () => {
-    expect(loadConfig({ INSTANCE_MACHINE_RUNTIME: 'runsc', MACHINE_CPUS: '2' })).toMatchObject({
-      INSTANCE_MACHINE_RUNTIME: 'runsc',
+    expect(loadConfig({ MACHINE_CPUS: '2' })).toMatchObject({
       MACHINE_CPUS: 2,
     });
     for (const bad of [
-      { INSTANCE_MACHINE_RUNTIME: 'kata' },
       { MACHINE_MEMORY: '512' },
       { ATTACKBOX_IMAGE: 'kalilinux/kali:latest' },
       { ATTACKBOX_IDLE_TIMEOUT: '5' },

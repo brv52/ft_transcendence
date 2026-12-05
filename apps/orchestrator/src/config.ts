@@ -41,8 +41,6 @@ export const ConfigSchema = z
     /** Readiness of single-host deployments; labs get LAB_READY_TIMEOUT_MS. */
     READY_TIMEOUT_MS: int(1000, 120_000).default(30_000),
     LAB_READY_TIMEOUT_MS: int(1000, 300_000).default(60_000),
-    /** Runtime of `machine` and attackbox containers: runsc when present (auto), else runc. */
-    INSTANCE_MACHINE_RUNTIME: z.enum(['auto', 'runsc', 'runc']).default('auto'),
     MACHINE_MEMORY: memory.default('512m'),
     MACHINE_CPUS: cpus.default(1),
     MACHINE_PIDS: int(16, 100_000).default(256),

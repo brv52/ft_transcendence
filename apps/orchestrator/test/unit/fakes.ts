@@ -42,7 +42,6 @@ interface FakeNetwork extends ManagedNetwork {
 /** In-memory Docker: networks with members, IPs per network, label filters. */
 export class FakeRuntime implements ContainerRuntime {
   images = new Set<string>(['flaghub/chal-web:latest', 'flaghub/attackbox:latest']);
-  runtimeNames = ['runc'];
   containers: FakeContainer[] = [];
   networks: FakeNetwork[] = [];
   calls: string[] = [];
@@ -55,9 +54,6 @@ export class FakeRuntime implements ContainerRuntime {
   logText = new Map<string, string>();
 
   async ping() {}
-  async runtimes() {
-    return this.runtimeNames;
-  }
   async imageExists(image: string) {
     return this.images.has(image);
   }
@@ -244,7 +240,6 @@ export const BOX = '66666666-6666-4666-8666-666666666666';
 export const BOX_2 = '77777777-7777-4777-8777-777777777777';
 
 export const profiles: ProfileConfig = {
-  sandbox: { runtime: 'runc', degraded: true },
   machine: { memory: '512m', cpus: 1, pids: 256 },
   attackbox: { memory: '512m', cpus: 1, pids: 256 },
 };

@@ -13,7 +13,8 @@ export interface AdminStats {
   activeInstances: number;
   openFlagShareAlerts: number;
   activeAttackboxes: number;
-  /** Written by the orchestrator at boot; null until it has started once. */
+  /** Instance OCI runtime, written by the orchestrator at boot; null until it has started once.
+   * Always `runc`: gVisor is not used (it breaks setuid privesc and the labs' embedded DNS). */
   sandbox: { runtime: 'runsc' | 'runc'; degraded: boolean } | null;
 }
 

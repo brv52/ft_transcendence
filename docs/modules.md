@@ -118,11 +118,11 @@ Open two windows side by side: A as `neo`, B as a guest on **Scoreboard**.
     (which hosts your attackbox reaches vs. the internal ones). The attackbox sits on `dmz` only, so
     you pivot through `web` (LFI → SSTI → `psql` → `ssh ops@admin` → cron). Three flags.
 11. **Isolation & sandbox:** `infra/scripts/isolation-check.sh` prints the static PASS/FAIL checks
-    (no egress, no platform, dropped caps, proxy `EXEC=0`, gVisor present); `infra/scripts/isolation-check.sh --live`
+    (no egress, no platform, dropped caps, proxy `EXEC=0`); `infra/scripts/isolation-check.sh --live`
     adds the full §18.4 list against two throwaway teams (17 checks: egress, cross-team, platform,
     ticket single-use + cross-team refusal, `docker inspect` of the machine/strict profiles, no flag
-    in process environments, the instance cap). `./flaghub doctor` and **Admin → Dashboard** report
-    whether gVisor (`runsc`) is active or the sandbox is degraded.
+    in process environments, the instance cap). Instances run on `runc` (gVisor would break SUID
+    privesc and lab DNS); **Admin → Dashboard** shows the runtime on the attackbox tile.
 12. **Authoring:** as an author, open a challenge's editor — **Flags**, **Deployment** (validated
     `deploy` spec) and **Solvability checks** (runs `solve.py`) sit beside hints and files.
 13. **Admin → Attackboxes:** list and kill any team's attackbox.

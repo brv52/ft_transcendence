@@ -2,7 +2,7 @@
 # Isolation verification (§B7, §14, §18.4): probes a running FlagHub host and prints PASS/FAIL.
 #
 #   infra/scripts/isolation-check.sh          static checks (no provisioning): proxy, socket,
-#                                             an egress-blocked probe network, dropped caps, gVisor.
+#                                             an egress-blocked probe network, dropped caps.
 #   infra/scripts/isolation-check.sh --live   the §D1 list: provisions two throwaway teams, starts a
 #                                             machine, a lab and two attackboxes, and asserts every
 #                                             isolation property against the real containers, then
@@ -104,13 +104,6 @@ static_checks() {
     else ko "7. instances drop dangerous caps" "$bad"; fi
   fi
 
-  # 8. gVisor (runsc) for the machine sandbox, else a warning (degraded, not a failure).
-  if grep -q '"runsc"' <<<"$(docker info --format '{{json .Runtimes}}' 2>/dev/null)"; then
-    ok "8. gVisor (runsc) available for machine/attackbox"
-  else
-    warn "8. gVisor (runsc) not installed" "machine challenges and attackboxes run degraded on runc"
-  fi
-
   docker rm -f fh-iso-probe >/dev/null 2>&1 || true
   docker network rm "$PROBE_NET" >/dev/null 2>&1 || true
 }
@@ -166,10 +159,18 @@ reaches() { local c="$1" port="$2"; shift 2; local ip; for ip in "$@"; do
 cleanup_live() {
   [[ -z "$API" ]] && return 0
   local slug cid
-  for slug in "${!IID[@]}"; do cid="$(cid_of "$slug")"; [[ -n "$cid" ]] &&
-    curl -sk -o /dev/null -X DELETE "$API/challenges/$cid/instance" -H "authorization: Bearer $TOKA" || true; done
-  [[ -n "$TOKA" ]] && curl -sk -o /dev/null -X DELETE "$API/attackbox" -H "authorization: Bearer $TOKA" || true
-  [[ -n "$TOKB" ]] && curl -sk -o /dev/null -X DELETE "$API/attackbox" -H "authorization: Bearer $TOKB" || true
+  for slug in "${!IID[@]}"; do
+    cid="$(cid_of "$slug")"
+    if [[ -n "$cid" ]]; then
+      curl -sk -o /dev/null -X DELETE "$API/challenges/$cid/instance" -H "authorization: Bearer $TOKA" || true
+    fi
+  done
+  local tok
+  for tok in "$TOKA" "$TOKB"; do
+    if [[ -n "$tok" ]]; then
+      curl -sk -o /dev/null -X DELETE "$API/attackbox" -H "authorization: Bearer $tok" || true
+    fi
+  done
 }
 
 live_checks() {
@@ -253,17 +254,16 @@ live_checks() {
     else ko "D1.5 ticket replay / cross-team" "first=$code1 replay=$code2 crossteam=$codeX"; fi
   else skip "D1.5 ticket checks" "no ticket issued"; fi
 
-  # D1.6 — docker inspect: machine runs under runsc with no-new-privileges; strict drops privileges too.
+  # D1.6 — docker inspect: machine runs on runc with a scoped cap set; strict drops privileges too.
   if [[ -n "$LH" ]]; then
     local runtime caps
     runtime="$(docker inspect "$LH" --format '{{.HostConfig.Runtime}}')"
     caps="$(docker inspect "$LH" --format '{{range .HostConfig.CapAdd}}{{println .}}{{end}}' | tr '[:lower:]' '[:upper:]')"
-    # A machine deliberately keeps new privileges (sudo/SUID privesc is the point); it is isolated by
-    # gVisor + a scoped cap set instead. runc only when gVisor is absent.
-    local runsc_ok="y"; grep -q '"runsc"' <<<"$(docker info --format '{{json .Runtimes}}')" || runsc_ok="n"
-    if { [[ "$runtime" == runsc ]] || [[ "$runsc_ok" == n ]]; } \
+    # A machine deliberately keeps new privileges (sudo/SUID privesc is the point) and runs on runc
+    # (gVisor drops setuid); it is isolated by a scoped cap set, internal networks and blocked egress.
+    if [[ "$runtime" != runsc ]] \
         && ! grep -qw SYS_ADMIN <<<"$caps" && ! grep -qw NET_ADMIN <<<"$caps" && ! grep -qw SYS_PTRACE <<<"$caps"; then
-      ok "D1.6 machine profile: runtime=$runtime, scoped caps (no SYS_ADMIN/NET_ADMIN/SYS_PTRACE)"
+      ok "D1.6 machine profile: runtime=${runtime:-runc}, scoped caps (no SYS_ADMIN/NET_ADMIN/SYS_PTRACE)"
     else ko "D1.6 machine profile settings" "runtime=$runtime"; fi
   else skip "D1.6 machine inspect" "lighthouse not found"; fi
   if [[ -n "$STRICT" ]]; then

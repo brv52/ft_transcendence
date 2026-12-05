@@ -30,33 +30,15 @@ export const MACHINE_CAPS = [
 /** NET_RAW for nmap SYN scans and ping; never NET_ADMIN (no route or firewall changes). */
 export const ATTACKBOX_CAPS = [...STRICT_CAPS, 'NET_RAW'];
 
-export interface SandboxSetting {
-  /** `auto`: runsc when the daemon has it, else runc (degraded). */
-  setting: 'auto' | 'runsc' | 'runc';
-}
-
 export interface Sandbox {
-  runtime: 'runsc' | 'runc';
+  /** The OCI runtime instances run on. Always `runc`; see the note on the `machine` profile. */
+  runtime: 'runc';
   degraded: boolean;
-}
-
-export class SandboxError extends Error {}
-
-/** Picks the runtime for `machine` and `attackbox` containers from `docker info` runtimes. */
-export function detectSandbox(available: string[], setting: SandboxSetting['setting']): Sandbox {
-  const hasRunsc = available.includes('runsc');
-  if (setting === 'runsc' && !hasRunsc)
-    throw new SandboxError(
-      'INSTANCE_MACHINE_RUNTIME=runsc but the Docker daemon has no runsc runtime (install gVisor or use auto)',
-    );
-  const runtime = setting === 'runc' || !hasRunsc ? 'runc' : 'runsc';
-  return { runtime, degraded: runtime !== 'runsc' };
 }
 
 export interface ProfileConfig {
   machine: ResourceLimits;
   attackbox: ResourceLimits;
-  sandbox: Sandbox;
 }
 
 /** The effective profile; `strict` limits come from the job (API configuration). */
@@ -65,7 +47,6 @@ export function profileFor(
   cfg: ProfileConfig,
   strictLimits: ResourceLimits,
 ): Profile {
-  const sandboxed = cfg.sandbox.runtime === 'runsc' ? 'runsc' : undefined;
   switch (name) {
     case 'strict':
       return {
@@ -77,12 +58,17 @@ export function profileFor(
         allowReadonlyRootfs: true,
       };
     case 'machine':
-      // SUID binaries and sudo must work: no no-new-privileges, an exec-able /tmp.
+      // Machines (and lab hosts) run on runc, never gVisor. gVisor's sentry silently ignores the
+      // setuid bit on the overlay rootfs, so `sudo`/SUID privilege escalation — the core mechanic
+      // of a boot2root machine — can never reach uid 0; and its netstack does not honour Docker's
+      // embedded DNS (the 127.0.0.11 iptables DNAT), so a lab host cannot resolve its peers by name
+      // and the intended multi-host pivot breaks. Both were proven against release-20261130.0.
+      // Isolation still holds: dropped caps, internal-only networks, blocked egress, hard limits.
+      // SUID and sudo need no no-new-privileges and an exec-able /tmp.
       return {
         name,
         capAdd: MACHINE_CAPS,
         noNewPrivileges: false,
-        runtime: sandboxed,
         limits: cfg.machine,
         tmpfs: 'rw,exec,nosuid,size=64m',
         allowReadonlyRootfs: false,

@@ -51,8 +51,6 @@ export interface ContainerSpec {
 /** Docker operations the orchestrator needs (dockerode through the socket proxy; never exec). */
 export interface ContainerRuntime {
   ping(): Promise<void>;
-  /** Names of the OCI runtimes the daemon knows (`runc`, `runsc`, …). */
-  runtimes(): Promise<string[]>;
   imageExists(image: string): Promise<boolean>;
   /** Tagged images whose repository starts with `prefix`. */
   listImages(prefix: string): Promise<string[]>;

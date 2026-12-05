@@ -9,7 +9,6 @@ import { INSTANCE_LABELS } from '@flaghub/shared';
 import { InstanceService } from '../../src/instances';
 import { RedisPortPool } from '../../src/ports';
 import { waitForPort } from '../../src/probe';
-import { detectSandbox } from '../../src/profiles';
 import { buildTestImage, docker, newId, purge, redis, TEST_IMAGE } from './helpers';
 
 /**
@@ -82,7 +81,6 @@ describe('Orchestrator through the docker-socket-proxy (compose permissions)', (
     const ports = new RedisPortPool(r, [41300, 41301]);
     await ports.reset(new Map());
     const profiles = {
-      sandbox: detectSandbox(await runtime.runtimes(), 'auto'),
       machine: { memory: '64m', cpus: 0.25, pids: 64 },
       attackbox: { memory: '64m', cpus: 0.25, pids: 64 },
     };

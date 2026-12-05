@@ -297,6 +297,7 @@ export interface TerminalTicketView {
 
 /** GET /meta (public) */
 export interface PlatformMeta {
+  /** Instance OCI runtime; always `runc` (gVisor is not used). Null until the orchestrator boots. */
   sandbox: { runtime: 'runsc' | 'runc'; degraded: boolean } | null;
   attackbox: { enabled: boolean };
 }

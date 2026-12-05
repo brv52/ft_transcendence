@@ -142,14 +142,12 @@ need SUID/SSH, and a per-team **attackbox** with a browser terminal. Its threat 
   privilege-separation sandbox runs) and allows SUID. It still never grants `NET_ADMIN`,
   `SYS_ADMIN` or `SYS_PTRACE`, stays non-privileged, and is memory/CPU/PID-capped
   (`apps/orchestrator/src/profiles.ts`, `profiles.spec.ts`).
-- **gVisor (auto-detected).** When the host has the `runsc` runtime, `machine` challenge containers
-  run under it for a second kernel boundary; otherwise they fall back to `runc` and the platform
-  reports **sandbox degraded** (admin dashboard, `GET /meta`). The fallback is a documented, accepted
-  risk, not a silent one. The **attackbox deliberately stays on `runc`** even when gVisor is present:
-  labs attach their networks to the already-running box, and gVisor's netstack is fixed at sandbox
-  start, so a hot-plugged interface would never get a route. The attackbox is instead isolated by its
-  dropped caps, internal-only networks and blocked egress (below) — it holds no flags and runs the
-  authenticated player's own commands.
+- **runc, never gVisor.** Instances (`machine` boxes, lab hosts, the attackbox) run on the default
+  `runc` runtime. gVisor was evaluated and rejected: its sentry ignores the setuid bit on the overlay
+  rootfs, so `sudo`/SUID privilege escalation — the core mechanic of a boot2root box — can never
+  reach uid 0, and its netstack does not honour Docker's embedded DNS, so lab hosts cannot resolve
+  each other and the intended pivot breaks. Isolation rests on dropped capabilities,
+  internal-only networks, blocked egress and memory/CPU/PID limits.
 - **No egress, no platform, no cross-team.** Every instance/lab network is an internal bridge with
   IP masquerade off; the attackbox joins only its own team's networks. A container therefore cannot
   reach the internet, the platform (API/DB/Vault), or another team's instances. `infra/scripts/isolation-check.sh`
@@ -176,9 +174,8 @@ need SUID/SSH, and a per-team **attackbox** with a browser terminal. Its threat 
 
 **Recommended hardening (not enabled by default):** run the Docker daemon with a **user namespace
 remap** (`userns-remap`) so a container `root` maps to an unprivileged host UID. This is the main
-residual risk for `machine` boxes on the `runc` fallback; it is left to the operator because it
-changes volume ownership for the whole host daemon. With gVisor present, the `runsc` boundary covers
-the same risk.
+residual risk for `machine` boxes on `runc`; it is left to the operator because it changes volume
+ownership for the whole host daemon.
 
 ## Findings
 
@@ -195,8 +192,7 @@ the same risk.
   dynamic flags make a leaked flag attributable to its team.
 - **Rate limits fail open** if Redis is unreachable. This is logged; availability is preferred over
   locking every player out.
-- **Machine sandbox runs on `runc` when gVisor is absent** (degraded mode, surfaced in the admin
-  dashboard and `GET /meta`). A kernel-level escape from a `machine` box would then reach the host;
+- **Machine boxes run on `runc`** (gVisor would break SUID privesc and lab DNS). A kernel-level escape from a `machine` box would reach the host;
   `userns-remap` (§9) is the recommended mitigation. `strict` challenges are unaffected.
 - **The attackbox's `ttyd` credential is visible to the box's own team.** The box is unreachable
   from outside the team's networks and from the internet, so this only lets teammates share one box.

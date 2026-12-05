@@ -20,7 +20,7 @@ import { InstanceService } from '../../src/instances';
 import { Maintenance } from '../../src/maintenance';
 import { RedisPortPool } from '../../src/ports';
 import { waitForPort } from '../../src/probe';
-import { detectSandbox, MACHINE_CAPS, type ProfileConfig, STRICT_CAPS } from '../../src/profiles';
+import { MACHINE_CAPS, type ProfileConfig, STRICT_CAPS } from '../../src/profiles';
 import { RedisAttackboxStore, RedisInstanceState } from '../../src/redis-state';
 import {
   buildTestAttackbox,
@@ -168,7 +168,6 @@ describe('Orchestrator against a real Docker daemon', () => {
     state = new RedisInstanceState(r);
     store = new RedisAttackboxStore(r);
     profiles = {
-      sandbox: detectSandbox(await runtime.runtimes(), 'auto'),
       machine: small,
       attackbox: small,
     };
@@ -252,7 +251,7 @@ describe('Orchestrator against a real Docker daemon', () => {
     await svc.stop(id);
   });
 
-  it('runs machine hosts without no-new-privileges, with the extra caps and the detected runtime', async () => {
+  it('runs machine hosts without no-new-privileges, with the extra caps, on runc', async () => {
     const id = track(newId());
     const res = await svc.start(job(id, single('machine')));
     const hc = (await d.getContainer(res.containers[0]!.containerId).inspect()).HostConfig;
@@ -260,7 +259,7 @@ describe('Orchestrator against a real Docker daemon', () => {
     expect([...(hc.CapAdd ?? [])].sort()).toEqual([...MACHINE_CAPS].sort());
     expect(hc.ReadonlyRootfs).toBe(false);
     expect(hc.Tmpfs).toEqual({ '/tmp': 'rw,exec,nosuid,size=64m' });
-    expect(hc.Runtime).toBe(profiles.sandbox.runtime);
+    expect(hc.Runtime ?? 'runc').toBe('runc'); // the daemon default, never gVisor
     await svc.stop(id);
   });
 

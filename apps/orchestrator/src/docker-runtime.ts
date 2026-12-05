@@ -129,11 +129,6 @@ export class DockerRuntime implements ContainerRuntime {
     await this.docker.ping();
   }
 
-  async runtimes(): Promise<string[]> {
-    const info = (await this.docker.info()) as { Runtimes?: Record<string, unknown> };
-    return Object.keys(info.Runtimes ?? {});
-  }
-
   async imageExists(image: string): Promise<boolean> {
     try {
       await this.docker.getImage(image).inspect();

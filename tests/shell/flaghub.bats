@@ -195,17 +195,6 @@ teardown() { rm -rf "$TMP"; }
   [[ "$output" == *flaghub/attackbox:latest* ]]
 }
 
-@test "sandbox_report: gVisor available or a degraded warning with an install hint" {
-  docker() { echo '{"io.containerd.runc.v2":{},"runc":{},"runsc":{"path":"/usr/bin/runsc"}}'; }
-  run sandbox_report
-  [[ "$output" == *"gVisor (runsc) available"* ]]
-  docker() { echo '{"runc":{}}'; }
-  run sandbox_report
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"sandbox degraded"* ]]
-  [[ "$output" == *gvisor.dev* ]]
-}
-
 @test "kill_instances removes instances and attackboxes, disconnects networks before removing them" {
   calls="$TMP/calls"
   docker() {

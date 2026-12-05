@@ -50,19 +50,19 @@ describe('containerCreateOptions', () => {
     expect(o).not.toHaveProperty('Cmd');
   });
 
-  it('machine under gVisor: runsc, no no-new-privileges, writable root', () => {
-    const sandboxed = { ...profiles, sandbox: { runtime: 'runsc' as const, degraded: false } };
+  it('machine: runc (no Runtime), no no-new-privileges, writable root', () => {
     const o = containerCreateOptions({
       ...base,
-      profile: profileFor('machine', sandboxed, strictLimits),
+      profile: profileFor('machine', profiles, strictLimits),
       cmd: ['sh', '-c', 'x'],
     });
     expect(o.HostConfig).toMatchObject({
-      Runtime: 'runsc',
       SecurityOpt: [],
       ReadonlyRootfs: false,
       PidsLimit: 256,
     });
+    // runc, the daemon default: never gVisor (it drops setuid and breaks the labs' embedded DNS).
+    expect(o.HostConfig).not.toHaveProperty('Runtime');
     expect(o.Cmd).toEqual(['sh', '-c', 'x']);
     expect(o.HostConfig!.CapAdd).toContain('DAC_OVERRIDE');
   });

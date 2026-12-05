@@ -12,7 +12,7 @@ import { Maintenance } from './maintenance';
 import { RedisPortPool } from './ports';
 import { waitForPort } from './probe';
 import { createProcessor } from './processor';
-import { detectSandbox, type ProfileConfig } from './profiles';
+import type { ProfileConfig } from './profiles';
 import { publishSandbox, RedisAttackboxStore, RedisInstanceState } from './redis-state';
 import { PeriodicTask } from './scheduler';
 import { loadSecrets } from './secrets';
@@ -31,16 +31,11 @@ async function main(): Promise<void> {
   const runtime = DockerRuntime.fromHost(config.DOCKER_HOST);
   await runtime.ping(); // fail fast if the socket proxy is unreachable
 
-  // Sandbox for `machine` and attackbox containers: gVisor when the daemon has it (§B2).
-  const sandbox = detectSandbox(await runtime.runtimes(), config.INSTANCE_MACHINE_RUNTIME);
-  if (sandbox.degraded)
-    logger.warn(
-      { runtime: sandbox.runtime },
-      'Machine sandbox degraded: runsc (gVisor) not available, machine containers use runc',
-    );
-  await publishSandbox(redis, sandbox);
+  // Instances run on runc, never gVisor (see the `machine` profile): gVisor drops the setuid bit
+  // that SUID/sudo privesc relies on and does not honour Docker's embedded DNS that multi-host
+  // labs pivot through. Isolation is by dropped caps, internal networks, blocked egress and limits.
+  await publishSandbox(redis, { runtime: 'runc', degraded: false });
   const profiles: ProfileConfig = {
-    sandbox,
     machine: {
       memory: config.MACHINE_MEMORY,
       cpus: config.MACHINE_CPUS,
@@ -96,7 +91,7 @@ async function main(): Promise<void> {
   // Boot: converge Docker to the state, then rebuild the port pool, before consuming any job.
   const boot = await maintenance.reconcile();
   const inUse = await maintenance.rebuildPortPool();
-  logger.info({ ...boot, portsInUse: inUse, sandbox }, 'Boot reconciliation done');
+  logger.info({ ...boot, portsInUse: inUse, runtime: 'runc' }, 'Boot reconciliation done');
 
   const connection = { ...redisOpts, maxRetriesPerRequest: null };
   const worker = new Worker(INSTANCES_QUEUE, createProcessor({ instances, attackboxes, runtime }), {

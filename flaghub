@@ -114,19 +114,7 @@ doctor() {
   free="$(df -Pk "$FLAGHUB_ROOT" | awk 'NR==2{print int($4/1024/1024)}')"
   (( free >= 5 )) || warn "Less than 5 GB free disk space."
   [[ -f /sys/fs/cgroup/cgroup.controllers ]] || warn "cgroup v2 not detected: instance CPU/memory limits may be ignored."
-  sandbox_report
   log "Doctor: OK"
-}
-
-# gVisor (runsc) sandboxes `machine` challenges and attackboxes; without it they run on runc and
-# the admin dashboard shows "machine sandbox: degraded" (§B2).
-has_runsc() { docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '"runsc"'; }
-sandbox_report() {
-  if has_runsc; then
-    log "Machine sandbox: gVisor (runsc) available"
-  else
-    warn "Machine sandbox degraded: runsc not found, machine challenges and attackboxes use runc. Install gVisor: https://gvisor.dev/docs/user_guide/install/ (then: sudo runsc install && sudo systemctl restart docker)"
-  fi
 }
 
 ensure_env() {
@@ -226,7 +214,7 @@ FlagHub launcher
   ./flaghub dev         development stack with hot reload
   ./flaghub test        lint, typecheck and tests inside a container
   ./flaghub challenges  rebuild challenge and attackbox images only
-  ./flaghub doctor      check docker, compose, ports, disk, cgroup v2, gVisor (runsc)
+  ./flaghub doctor      check docker, compose, ports, disk, cgroup v2
   ./flaghub creds       print admin credentials and how to trust the CA
   ./flaghub reset       DESTRUCTIVE: delete all data (asks for confirmation)
   ./flaghub help        this message

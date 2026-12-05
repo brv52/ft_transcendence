@@ -4,8 +4,9 @@ import type Redis from 'ioredis';
 import { REDIS } from '../redis/redis.module';
 
 /**
- * Which runtime runs `machine` containers, as reported by the orchestrator at boot (Redis
- * `orchestrator:sandbox`, §13.6). Null until the orchestrator has started once.
+ * The instance OCI runtime reported by the orchestrator at boot (Redis `orchestrator:sandbox`,
+ * §13.6). Always `runc`; gVisor is not used (it breaks setuid privesc and the labs' embedded DNS).
+ * Null until the orchestrator has started once.
  */
 @Injectable()
 export class SandboxService {
