@@ -5,7 +5,10 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ChallengeForm } from '@/components/author/ChallengeForm';
+import { ChecksPanel } from '@/components/author/ChecksPanel';
+import { DeployEditor } from '@/components/author/DeployEditor';
 import { FilesEditor } from '@/components/author/FilesEditor';
+import { FlagsEditor } from '@/components/author/FlagsEditor';
 import { HintsEditor } from '@/components/author/HintsEditor';
 import { StateActions } from '@/components/author/StateActions';
 import { StateBadge } from '@/components/author/StateBadge';
@@ -92,6 +95,11 @@ export function AuthorEditPage() {
         </p>
       )}
       <ChallengeForm key={c.updatedAt} challenge={c} disabled={locked} onSave={save} />
+      <FlagsEditor challengeId={c.id} flags={c.flags} disabled={locked} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <DeployEditor challenge={c} disabled={locked} />
+        <ChecksPanel challengeId={c.id} hasChecker={c.hasChecker} disabled={locked} />
+      </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <HintsEditor challengeId={c.id} hints={c.hints} disabled={locked} />
         <FilesEditor challengeId={c.id} files={c.files} disabled={locked} />
